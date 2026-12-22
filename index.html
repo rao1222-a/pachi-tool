@@ -65,16 +65,42 @@
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .grid2 input { font-size: 17px; padding: 9px; }
   .btn { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 14px; margin-top: 8px; }
+  /* 期待値チェック / 収支 の切り替え */
+  .modes { display: flex; gap: 4px; margin: 2px 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+  .modes button { flex: 1; padding: 10px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font-size: 16px; font-weight: 700; }
+  .modes button.on { background: var(--accent); color: #fff; }
+  body.lg #tabs, body.lg #finder, body.lg #app { display: none !important; }
+  body:not(.lg) #ledger { display: none; }
+  #ledger input[type=text], #ledger input[type=date] { width: 100%; background: #0d1014; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px; font-size: 16px; }
+  #ledger input[type=number] { font-size: 20px; padding: 10px; }
+  .lg-title { font-weight: 700; margin: 0 0 10px; font-size: 15px; }
+  .lg-big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .plus { color: var(--good); } .minus { color: var(--bad); }
+  .bar { height: 10px; background: #0d1014; border-radius: 5px; overflow: hidden; margin: 6px 0 2px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .bar i.over { background: var(--bad); }
+  .alert { background: rgba(231,76,60,.15); color: var(--bad); border-radius: 8px; padding: 10px; font-weight: 700; margin-top: 8px; font-size: 14px; }
+  .prev { text-align: center; font-size: 18px; font-weight: 800; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .ent { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent;
+    color: var(--text); border: 0; border-bottom: 1px solid var(--line); padding: 10px 2px; font-size: 14px; }
+  .ent small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
+  .ent b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .mnav button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 16px; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .btn.del { color: var(--bad); }
 </style>
 </head>
 <body>
-<h1>期待値チェッカー</h1>
+<div class="modes"><button data-mode="ev">期待値チェック</button><button data-mode="lg">収支</button></div>
 <div class="tabs" id="tabs"></div>
 <div class="card" id="finder" hidden>
   <input type="search" id="q" placeholder="機種名で検索（例：カバネリ）" autocomplete="off">
   <div id="list"></div>
 </div>
 <div id="app"></div>
+<div id="ledger"></div>
 
 <!-- 追加機種のデータ（tools/convert.js で調査結果から生成） -->
 <script src="machines.js"></script>
@@ -614,6 +640,246 @@ document.addEventListener('input', e => {
 
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+<script>
+// ===== 収支表 =====
+// 期待値チェックとは別に保存する（機種データを作り直しても記録は消えない）
+const LG_KEY = 'pachi-ledger-v1';
+let L = null;
+try { L = JSON.parse(localStorage.getItem(LG_KEY)); } catch (e) {}
+L = { mode: 'ev', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', ...(L || {}) };
+const lgSave = () => { try { localStorage.setItem(LG_KEY, JSON.stringify(L)); } catch (e) {} };
+const STORES = ['ジャンボマックス888鳥取', 'UFO叶'];
+
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const lgNum = v => { const n = parseFloat(String(v ?? '').normalize('NFKC').replace(/[,円¥\s]/g, '')); return isNaN(n) ? null : n; };
+// 換金の1枚あたりの円（等価なら貸しと同じ、5.6枚交換なら1000/56円）
+const coinYen = () => state.rate === 'eq' ? 1000 / state.lend : 1000 / 56;
+const net = e => e.back - e.invest;
+const total = a => a.reduce((s, e) => s + net(e), 0);
+const cls = n => n > 0 ? 'plus' : n < 0 ? 'minus' : '';
+const ym = s => `${s.slice(0, 4)}年${Number(s.slice(5, 7))}月`;
+
+// 期待値チェック画面で今見ている機種の期待値（入力がある中で一番高いもの）
+function currentEv() {
+  const m = state.cfg[state.tab], inp = state.input[state.tab] || {};
+  let best = null;
+  for (const c of m.counters) {
+    const v = lgNum(inp[c.id]); if (v == null) continue;
+    const r = judge(m, c, v);
+    if (r.ev != null && (best == null || r.ev > best)) best = r.ev;
+  }
+  return best == null ? '' : Math.round(best);
+}
+
+let unitBefore = null, draft = null, editId = null, confirmDel = false, view = today().slice(0, 7);
+function newDraft() {
+  return { date: today(), store: L.entries[0]?.store || STORES[0], machine: state.cfg[state.tab]?.name || '', invest: '', back: '', ev: currentEv(), memo: '' };
+}
+
+function setMode(mode) {
+  L.mode = mode;
+  document.body.classList.toggle('lg', mode === 'lg');
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  if (mode === 'lg') {
+    // 書きかけでなければ、今見ていた機種と期待値を入れ直す
+    if (!editId && (!draft || (draft.invest === '' && draft.back === ''))) draft = newDraft();
+    renderLedger();
+  }
+  lgSave(); window.scrollTo(0, 0);
+}
+
+function group(list, k) {
+  const g = {};
+  for (const e of list) { const name = e[k] || '（未入力）'; (g[name] ||= { n: 0, sum: 0 }); g[name].n++; g[name].sum += net(e); }
+  return Object.entries(g).sort((a, b) => a[1].sum - b[1].sum);
+}
+
+function renderLedger() {
+  const E = L.entries, t = today(), mon = t.slice(0, 7), yr = t.slice(0, 4);
+  const inMon = E.filter(e => e.date.startsWith(mon)), inYr = E.filter(e => e.date.startsWith(yr));
+  const monT = total(inMon), yrT = total(inYr);
+  const loss = Math.max(0, -monT), dayInv = E.filter(e => e.date === t).reduce((s, e) => s + e.invest, 0);
+  const bar = (v, lim) => `<div class="bar"><i class="${v >= lim ? 'over' : ''}" style="width:${lim > 0 ? Math.min(100, v / lim * 100) : 0}%"></i></div>`;
+  const wins = inMon.filter(e => net(e) > 0).length;
+  const withEv = inYr.filter(e => e.ev != null), plusEv = withEv.filter(e => e.ev >= 0), noEv = inYr.filter(e => e.ev == null || e.ev < 0);
+  const d = draft || (draft = newDraft());
+  const opts = (id, list) => `<datalist id="${id}">${[...new Set(list)].filter(Boolean).map(s => `<option value="${esc(s)}">`).join('')}</datalist>`;
+  const isMai = L.unit === 'mai';
+
+  let h = `<div class="card">
+    <p class="lg-title">${editId ? '記録を直す' : '今日の記録'}</p>
+    <div class="grid2">
+      <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
+      <div class="field"><label>店</label><input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}"></div>
+    </div>
+    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" value="${esc(d.machine)}"></div>
+    ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...Object.values(state.cfg).map(m => m.name)])}
+    <div class="field"><label>投資（円）</label><input type="number" inputmode="numeric" data-lg="invest" value="${d.invest}" placeholder="0">
+      <div class="step">${[-1000, 1000, 5000, 10000].map(x => `<button data-lgstep="${x}">${x > 0 ? '+' : ''}${x.toLocaleString()}</button>`).join('')}</div></div>
+    <div class="field"><label>回収</label>
+      <div class="seg" style="margin-bottom:6px">
+        <button data-lgunit="mai" class="${isMai ? 'on' : ''}">枚数で入れる</button><button data-lgunit="yen" class="${isMai ? '' : 'on'}">円で入れる</button></div>
+      <input type="number" inputmode="numeric" data-lg="back" value="${d.back}" placeholder="0">
+      <p class="note" style="margin:4px 0 0">${isMai ? `1枚=${coinYen().toFixed(2)}円で換算（${hallLabel()}。変えるときは期待値チェックの「ホール」）` : '換金した金額（貯玉にした分も円にして入れる）'}</p></div>
+    <div class="field"><label>打ち始めの期待値（円・分からなければ空欄）</label>
+      <input type="number" inputmode="numeric" data-lg="ev" value="${d.ev}" placeholder="空欄＝期待値なしで打った"></div>
+    <div class="field"><label>メモ</label><input type="text" data-lg="memo" value="${esc(d.memo)}" placeholder="例：AT後420Gから、天井まで"></div>
+    <div class="prev" id="lg-prev"></div>
+    <button class="btn pri" data-lgsave="1">${editId ? '直して保存' : '記録する'}</button>
+    ${editId ? `<button class="btn del" data-lgdel="1">この記録を消す</button><button class="btn" data-lgcancel="1">やめる</button>` : ''}
+  </div>`;
+
+  h += `<div class="card"><p class="lg-title">今月（${Number(mon.slice(5))}月）</p>
+    <div class="lg-big ${cls(monT)}">${yen(monT)}</div>
+    <p class="note">${inMon.length}回　勝ち${wins}回・負け${inMon.length - wins}回</p>
+    <div class="note" style="margin-top:8px">今月の負け ¥${loss.toLocaleString()} ／ 上限 ¥${L.monthLimit.toLocaleString()}</div>${bar(loss, L.monthLimit)}
+    <div class="note" style="margin-top:8px">今日の投資 ¥${dayInv.toLocaleString()} ／ 上限 ¥${L.dayLimit.toLocaleString()}</div>${bar(dayInv, L.dayLimit)}
+    ${L.monthLimit > 0 && loss >= L.monthLimit ? '<div class="alert">今月の上限に届きました。今月はここまで。</div>' : ''}
+    ${L.dayLimit > 0 && dayInv >= L.dayLimit ? '<div class="alert">今日の上限です。取り返そうとせず帰りましょう。</div>' : ''}
+  </div>`;
+
+  h += `<div class="card"><p class="lg-title">今年（${yr}年）</p>
+    <div class="lg-big ${cls(yrT)}">${yen(yrT)}</div><p class="note">${inYr.length}回</p>
+    <table style="margin-top:8px">
+      <tr><td>期待値プラスで打った（${plusEv.length}回）</td><td class="${cls(total(plusEv))}">${yen(total(plusEv))}</td></tr>
+      <tr><td>期待値なし・マイナスで打った（${noEv.length}回）</td><td class="${cls(total(noEv))}">${yen(total(noEv))}</td></tr>
+      ${withEv.length ? `<tr><td>期待値の合計（記録した${withEv.length}回）</td><td class="${cls(withEv.reduce((s, e) => s + e.ev, 0))}">${yen(withEv.reduce((s, e) => s + e.ev, 0))}</td></tr>
+      <tr><td>同じ${withEv.length}回の実際の収支</td><td class="${cls(total(withEv))}">${yen(total(withEv))}</td></tr>` : ''}
+    </table>
+    <p class="note">期待値プラスの台だけ打てば、回数が増えるほど「期待値の合計」に近づきます。差が大きいのは運のブレ。</p>
+  </div>`;
+
+  const tbl = (title, rows) => rows.length ? `<p class="gt">${title}</p><table>${rows.slice(0, 8).map(([n, g]) =>
+    `<tr><td>${esc(n)} <span class="note">${g.n}回</span></td><td class="${cls(g.sum)}">${yen(g.sum)}</td></tr>`).join('')}</table>` : '';
+  if (inYr.length) h += `<div class="card"><details><summary>機種別・店別（今年・負けが多い順）</summary>${tbl('機種別', group(inYr, 'machine'))}${tbl('店別', group(inYr, 'store'))}</details></div>`;
+
+  const inView = E.filter(e => e.date.startsWith(view));
+  h += `<div class="card"><div class="mnav"><button data-lgmon="-1">‹</button>
+      <div style="text-align:center"><b>${ym(view)}</b><div class="${cls(total(inView))}" style="font-weight:700">${yen(total(inView))}</div></div>
+      <button data-lgmon="1">›</button></div>
+    ${inView.map(e => `<button class="ent" data-lgedit="${e.id}"><span>${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} ${esc(e.machine || '（機種なし）')}
+      <small>${esc(e.store)}　投資¥${e.invest.toLocaleString()}→回収¥${e.back.toLocaleString()}${e.ev != null ? `　期待値${yen(e.ev)}` : ''}${e.memo ? '　' + esc(e.memo) : ''}</small></span>
+      <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('') || '<p class="note">この月の記録はありません</p>'}
+    <p class="note">記録を押すと直せます</p></div>`;
+
+  h += `<div class="card"><details><summary>上限とバックアップ</summary>
+    <div class="grid2" style="margin-top:8px">
+      <div class="field"><label>1か月の負けの上限（円）</label><input type="number" inputmode="numeric" data-lglim="monthLimit" value="${L.monthLimit}"></div>
+      <div class="field"><label>1日の投資の上限（円）</label><input type="number" inputmode="numeric" data-lglim="dayLimit" value="${L.dayLimit}"></div>
+    </div>
+    <button class="btn" data-lgcsv="1">CSVで書き出す（バックアップ）</button>
+    <button class="btn" data-lgimport="1">CSVを読み込む</button><input type="file" id="lg-file" accept=".csv,text/csv" hidden>
+    <p class="note">記録はこのスマホのブラウザの中だけに保存されます。ときどき書き出しておくと安心です。</p>
+    <p class="note" id="lg-msg"></p></details></div>`;
+
+  const open = [...document.querySelectorAll('#ledger details')].map(x => x.open);
+  document.getElementById('ledger').innerHTML = h;
+  document.querySelectorAll('#ledger details').forEach((x, i) => x.open = !!open[i]);
+  updatePrev();
+}
+
+function backYen(d) { const b = lgNum(d.back) || 0; return Math.round(L.unit === 'mai' ? b * coinYen() : b); }
+function updatePrev() {
+  const el = document.getElementById('lg-prev'); if (!el) return;
+  const inv = lgNum(draft.invest) || 0, b = backYen(draft);
+  el.className = 'prev ' + cls(b - inv);
+  el.textContent = inv || b ? `収支 ${yen(b - inv)}${L.unit === 'mai' && b ? `（回収 ¥${b.toLocaleString()}）` : ''}` : '';
+}
+
+function msg(s) { const el = document.getElementById('lg-msg'); if (el) el.textContent = s; }
+
+function toCSV() {
+  const q = s => /[",\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : String(s);
+  const rows = [['日付', '店', '機種', '投資', '回収', '収支', '期待値', 'メモ'],
+    ...[...L.entries].reverse().map(e => [e.date, e.store, e.machine, e.invest, e.back, net(e), e.ev ?? '', e.memo])];
+  return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+}
+function parseCSV(t) {
+  const rows = []; let r = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { r.push(f); f = ''; }
+    else if (c === '\n') { r.push(f); rows.push(r); r = []; f = ''; } else if (c !== '\r') f += c;
+  }
+  if (f || r.length) { r.push(f); rows.push(r); }
+  return rows;
+}
+const sortEntries = () => L.entries.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+document.getElementById('ledger').addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (d.lg) { draft[d.lg] = t.value; updatePrev(); }
+  else if (d.lglim) { const n = lgNum(t.value); if (n == null || n < 0) return; L[d.lglim] = n; lgSave(); }
+});
+document.getElementById('ledger').addEventListener('change', e => {
+  if (e.target.dataset.lglim) renderLedger();
+  if (e.target.id !== 'lg-file' || !e.target.files[0]) return;
+  e.target.files[0].text().then(text => {
+    const rows = parseCSV(text.replace(/^\ufeff/, '')).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]));
+    const seen = new Set(L.entries.map(x => [x.date, x.machine, x.invest, x.back].join('|')));
+    let add = 0;
+    rows.forEach((r, i) => {
+      const x = { id: Date.now().toString(36) + i, date: r[0], store: r[1] || '', machine: r[2] || '', invest: lgNum(r[3]) || 0, back: lgNum(r[4]) || 0,
+        ev: lgNum(r[6]), memo: r[7] || '' };
+      const k = [x.date, x.machine, x.invest, x.back].join('|');
+      if (!seen.has(k)) { seen.add(k); L.entries.push(x); add++; }
+    });
+    sortEntries(); lgSave(); renderLedger(); msg(`${add}件を読み込みました（重複${rows.length - add}件は飛ばしました）`);
+  });
+});
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (d.mode) { if (L.mode !== d.mode) setMode(d.mode); return; }
+  if (!t.closest('#ledger')) return;
+  if (d.lgstep) {
+    draft.invest = Math.max(0, (lgNum(draft.invest) || 0) + Number(d.lgstep));
+    document.querySelector('[data-lg="invest"]').value = draft.invest; updatePrev(); return;
+  }
+  if (d.lgunit) { if (L.unit === d.lgunit) return; L.unit = d.lgunit; draft.back = ''; lgSave(); renderLedger(); return; }
+  if (d.lgsave) {
+    const inv = lgNum(draft.invest) || 0, back = backYen(draft);
+    if (!draft.date) return;
+    if (!inv && !back) { document.getElementById('lg-prev').textContent = '投資か回収を入れてください'; return; }
+    const ev = lgNum(draft.ev);
+    const x = { id: editId || Date.now().toString(36), date: draft.date, store: draft.store.trim(), machine: draft.machine.trim(),
+      invest: Math.round(inv), back, ev: ev == null ? null : Math.round(ev), memo: draft.memo.trim() };
+    if (editId) L.entries = L.entries.map(y => y.id === editId ? x : y); else L.entries.push(x);
+    sortEntries();
+    view = x.date.slice(0, 7);
+    const keep = { date: x.date, store: x.store };
+    editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } draft = { ...newDraft(), ...keep, machine: '', ev: '' };
+    lgSave(); renderLedger(); return;
+  }
+  if (d.lgedit) {
+    const x = L.entries.find(y => y.id === d.lgedit); if (!x) return;
+    if (!editId) unitBefore = L.unit; editId = x.id; confirmDel = false; L.unit = 'yen';
+    draft = { date: x.date, store: x.store, machine: x.machine, invest: x.invest, back: x.back, ev: x.ev ?? '', memo: x.memo };
+    renderLedger(); window.scrollTo(0, 0); return;
+  }
+  if (d.lgcancel) { editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } draft = newDraft(); renderLedger(); return; }
+  if (d.lgdel) {
+    if (!confirmDel) { confirmDel = true; t.textContent = 'もう一度押すと消します'; setTimeout(() => { confirmDel = false; t.textContent = 'この記録を消す'; }, 3000); return; }
+    L.entries = L.entries.filter(y => y.id !== editId); editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } confirmDel = false; draft = newDraft();
+    lgSave(); renderLedger(); return;
+  }
+  if (d.lgmon) {
+    const [y, m] = view.split('-').map(Number), dt = new Date(y, m - 1 + Number(d.lgmon), 1);
+    view = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; renderLedger(); return;
+  }
+  if (d.lgcsv) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toCSV()], { type: 'text/csv' }));
+    a.download = `収支_${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    msg(`${L.entries.length}件を書き出しました`); return;
+  }
+  if (d.lgimport) document.getElementById('lg-file').click();
+});
+
+setMode(L.mode);
 </script>
 </body>
 </html>
