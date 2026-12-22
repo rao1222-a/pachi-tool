@@ -925,17 +925,22 @@ function renderLedger() {
 
   if (tab === 'stat' && !E.length) h += `<div class="card"><p class="note" style="margin-top:0">まだ記録がありません。どんな画面になるか見るなら、今月分のサンプルを入れられます（あとで消せます）。</p><button class="btn pri" data-lgdemo="add">サンプルを入れてみる</button></div>`;
   if (tab === 'stat') {
-    const evSum = withEv.reduce((s, e) => s + e.ev, 0);
-    h += `<div class="card"><div class="has-spark yr-head">${sparkSvg(inYr, inYr.length ? inYr[inYr.length - 1].date : t, t)}<div class="sum1"><span class="ttl">${yr}年</span><b class="${cls(yrT)}">${yen(yrT)}</b><span class="note">${inYr.length}回</span></div></div>
+    // スロットのみ／パチンコのみで絞り込む（今年のまとめ・店別・機種別すべて）
+    const sk = L.statKind || 'all', kf = a => sk === 'all' ? a : a.filter(e => kindOf(e) === sk);
+    const sE = kf(E), sYr = kf(inYr), sMon = kf(inMon), sYrT = total(sYr);
+    const sEv = sYr.filter(e => e.ev != null), sPlus = sEv.filter(e => e.ev >= 0), sNo = sYr.filter(e => e.ev == null || e.ev < 0);
+    const evSum = sEv.reduce((s, e) => s + e.ev, 0);
+    if (E.length) h += `<div class="seg" style="margin-bottom:8px">${[['all', '全部'], ['slot', 'スロットのみ'], ['pachi', 'パチンコのみ']].map(([id, lb]) => `<button data-lgkindf="${id}" class="${sk === id ? 'on' : ''}">${lb}</button>`).join('')}</div>`;
+    h += `<div class="card"><div class="has-spark yr-head">${sparkSvg(sYr, sYr.length ? sYr[sYr.length - 1].date : t, t)}<div class="sum1"><span class="ttl">${yr}年${sk === 'all' ? '' : sk === 'slot' ? '・スロット' : '・パチンコ'}</span><b class="${cls(sYrT)}">${yen(sYrT)}</b><span class="note">${sYr.length}回 ${sYr.filter(e => net(e) > 0).length}勝</span></div></div>
       <table style="margin-top:4px">
-        ${['slot', 'pachi'].map(k => { const a = inYr.filter(e => kindOf(e) === k); return a.length ? `<tr><td>${k === 'slot' ? 'スロット' : 'パチンコ'}（${a.length}回）</td><td class="${cls(total(a))}">${yen(total(a))}</td></tr>` : ''; }).join('')}
-        <tr><td>期待値プラスで打った（${plusEv.length}回）</td><td class="${cls(total(plusEv))}">${yen(total(plusEv))}</td></tr>
-        <tr><td>期待値なし・マイナス（${noEv.length}回）</td><td class="${cls(total(noEv))}">${yen(total(noEv))}</td></tr>
-        ${withEv.length ? `<tr><td>期待値の合計（記録した${withEv.length}回）</td><td class="${cls(evSum)}">${yen(evSum)}</td></tr><tr><td>同じ${withEv.length}回の実際の収支</td><td class="${cls(total(withEv))}">${yen(total(withEv))}</td></tr>` : ''}
+        ${(sk === 'all' ? ['slot', 'pachi'] : []).map(k => { const a = inYr.filter(e => kindOf(e) === k); return a.length ? `<tr><td>${k === 'slot' ? 'スロット' : 'パチンコ'}（${a.length}回）</td><td class="${cls(total(a))}">${yen(total(a))}</td></tr>` : ''; }).join('')}
+        <tr><td>期待値プラスで打った（${sPlus.length}回）</td><td class="${cls(total(sPlus))}">${yen(total(sPlus))}</td></tr>
+        <tr><td>期待値なし・マイナス（${sNo.length}回）</td><td class="${cls(total(sNo))}">${yen(total(sNo))}</td></tr>
+        ${sEv.length ? `<tr><td>期待値の合計（記録した${sEv.length}回）</td><td class="${cls(evSum)}">${yen(evSum)}</td></tr><tr><td>同じ${sEv.length}回の実際の収支</td><td class="${cls(total(sEv))}">${yen(total(sEv))}</td></tr>` : ''}
       </table>
       <p class="note">期待値プラスの台だけ打てば、回数が増えるほど実際の収支が期待値の合計に近づきます</p></div>`;
-    if (E.length) {
-      const per = L.statPeriod || 'year', pl = per === 'month' ? inMon : per === 'year' ? inYr : E;
+    if (sE.length) {
+      const per = L.statPeriod || 'year', pl = per === 'month' ? sMon : per === 'year' ? sYr : sE;
       const seg = (attr, list, cur) => `<div class="seg mini" style="margin-bottom:6px">${list.map(x => `<button data-${attr}="${x.id}" class="${cur === x.id ? 'on' : ''}">${x.label}</button>`).join('')}</div>`;
       const sv = L.statView || 'store';
       // 期間・並び順・店別/機種別を1枚にまとめる
@@ -1070,6 +1075,7 @@ document.addEventListener('click', e => {
     document.querySelector('[data-lg="invest"]').value = draft.invest; updatePrev(); return;
   }
   if (d.lgtab) { if (L.lgTab === d.lgtab) return; L.lgTab = d.lgtab; lgSave(); renderLedger(); window.scrollTo(0, 0); return; }
+  if (d.lgkindf) { L.statKind = d.lgkindf; lgSave(); renderLedger(); return; }
   if (d.lgsv) { L.statView = d.lgsv; lgSave(); renderLedger(); return; }
   if (d.lgper || d.lgsort) { if (d.lgper) L.statPeriod = d.lgper; else L.statSort = d.lgsort; lgSave(); renderLedger(); return; }
   if (d.lgkind) {
