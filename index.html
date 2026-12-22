@@ -109,7 +109,6 @@
   .seg.mini { flex-wrap: nowrap; } .seg.mini button { padding: 6px 8px; font-size: 13px; }
   .sum1 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .sum1 > b { font-size: 22px; font-variant-numeric: tabular-nums; }
-  .sumbar .sum2 { margin-top: 4px; gap: 10px; } .sumbar .bar { margin: 3px 0 0; height: 6px; } .sumbar .alert { padding: 6px 8px; margin-top: 6px; }
   .chips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
   .chips button { flex: 0 0 auto; padding: 7px 10px; border-radius: 16px; border: 1px solid var(--line); background: #161a20; color: var(--sub); font-size: 13px; white-space: nowrap; }
@@ -834,8 +833,6 @@ function renderLedger() {
   const E = L.entries, t = today(), mon = t.slice(0, 7), yr = t.slice(0, 4);
   const inMon = E.filter(e => e.date.startsWith(mon)), inYr = E.filter(e => e.date.startsWith(yr));
   const monT = total(inMon), yrT = total(inYr);
-  const loss = Math.max(0, -monT), dayInv = E.filter(e => e.date === t).reduce((s, e) => s + e.invest, 0);
-  const bar = (v, lim) => `<div class="bar"><i class="${v >= lim ? 'over' : ''}" style="width:${lim > 0 ? Math.min(100, v / lim * 100) : 0}%"></i></div>`;
   const wins = inMon.filter(e => net(e) > 0).length;
   const withEv = inYr.filter(e => e.ev != null), plusEv = withEv.filter(e => e.ev >= 0), noEv = inYr.filter(e => e.ev == null || e.ev < 0);
   const d = draft || (draft = newDraft());
@@ -856,12 +853,6 @@ function renderLedger() {
     `<button data-lgtab="${id}" class="${tab === id ? 'on' : ''}">${lb}</button>`).join('')}</div>
   <div class="card sumbar">
     <div class="sum1"><span class="note">今月</span><b class="${cls(monT)}">${yen(monT)}</b><span class="note">${inMon.length}回 ${wins}勝${inMon.length - wins}敗</span></div>
-    <div class="grid2 sum2">
-      <div><span class="note">月の負け ¥${loss.toLocaleString()}／${L.monthLimit.toLocaleString()}</span>${bar(loss, L.monthLimit)}</div>
-      <div><span class="note">今日の投資 ¥${dayInv.toLocaleString()}／${L.dayLimit.toLocaleString()}</span>${bar(dayInv, L.dayLimit)}</div>
-    </div>
-    ${L.monthLimit > 0 && loss >= L.monthLimit ? '<div class="alert">今月の上限に届きました。今月はここまで。</div>' : ''}
-    ${L.dayLimit > 0 && dayInv >= L.dayLimit ? '<div class="alert">今日の上限です。取り返そうとせず帰りましょう。</div>' : ''}
   </div>`;
 
   if (tab === 'rec') {
@@ -943,12 +934,8 @@ function renderLedger() {
         ${statHtml(pl, sv)}
         <p class="note">${sv === 'store' ? '店を押すと回収率やスロット・パチンコ別、勝った・負けた機種' : '機種を押すと投資・回収の合計や回収率'}が見られます</p></div>`;
     }
-    h += `<div class="card"><details data-k="settings"><summary>上限・換金率・バックアップ</summary>
-      <div class="grid2" style="margin-top:8px">
-        <div class="field"><label>1か月の負けの上限（円）</label><input type="number" inputmode="numeric" data-lglim="monthLimit" value="${L.monthLimit}"></div>
-        <div class="field"><label>1日の投資の上限（円）</label><input type="number" inputmode="numeric" data-lglim="dayLimit" value="${L.dayLimit}"></div>
-      </div>
-      <div class="grid2">${PLEND.map(p => `<div class="field"><label>${p.label} 換金1玉＝円</label><input type="number" inputmode="decimal" step="0.01" data-lgprate="${p.id}" value="${L.prate[p.id]}"></div>`).join('')}</div>
+    h += `<div class="card"><details data-k="settings"><summary>換金率・バックアップ</summary>
+      <div class="grid2" style="margin-top:8px">${PLEND.map(p => `<div class="field"><label>${p.label} 換金1玉＝円</label><input type="number" inputmode="decimal" step="0.01" data-lgprate="${p.id}" value="${L.prate[p.id]}"></div>`).join('')}</div>
       <p class="note" style="margin-top:0">等価なら貸しと同じ円。28玉交換なら 100÷28＝3.57 など</p>
       <div class="grid2"><button class="btn" data-lgcsv="1">CSVで書き出す</button><button class="btn" data-lgimport="1">CSVを読み込む</button></div><input type="file" id="lg-file" accept=".csv,text/csv" hidden>
       <p class="note">記録はこのスマホのブラウザの中だけに保存されます。ときどき書き出しておくと安心です。</p>
