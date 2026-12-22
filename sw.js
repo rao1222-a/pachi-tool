@@ -1,5 +1,5 @@
 // オフライン（ホール内の電波が弱い場所）でも開けるようにキャッシュする
-const CACHE = 'pachi-ev-v19'; // データの形を変えたら必ず上げる
+const CACHE = 'pachi-ev-v20'; // データの形を変えたら必ず上げる
 const FILES = ['./', 'index.html', 'machines.js', 'halls.js', 'borders.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -11,12 +11,17 @@ self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('pachi-ev-') && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim())
 ));
-// キャッシュを先に返して即起動し、裏でネットから更新（電波が弱くても待たされない）
+// ネットを先に見て、いつも新しい版を開く。電波が弱く2.5秒で返らないときや圏外はキャッシュで開く
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async c => {
-    const hit = await c.match(e.request, { ignoreSearch: true }) || (e.request.mode === 'navigate' && await c.match('./'));
-    const net = fetch(e.request).then(r => { if (r.ok) return c.put(e.request, r.clone()).then(() => r); return r; });
+    const cached = () => c.match(e.request, { ignoreSearch: true }).then(h => h || (e.request.mode === 'navigate' ? c.match('./') : undefined));
+    // ブラウザのHTTPキャッシュ（GitHub Pagesは10分）も確かめ直す
+    const net = fetch(e.request.url, { cache: 'no-cache' }).then(r => { if (r.ok) e.waitUntil(c.put(e.request, r.clone())); return r; });
+    const slow = new Promise(res => setTimeout(res, 2500));
+    const first = await Promise.race([net.catch(() => null), slow.then(() => null)]);
+    if (first) return first;
+    const hit = await cached();
     if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
     return net;
   }));
