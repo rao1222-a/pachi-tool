@@ -660,11 +660,11 @@ const PLEND = [{ id: 'p4', label: '4円パチンコ' }, { id: 'p1', label: '1円
 const kindOf = e => e.kind || 'slot';
 const pachiList = store => { const ls = window.PACHI_LISTS || []; return ls.find(l => store && (l.store.includes(store) || store.includes(l.store.slice(0, 4)))) || ls[0]; };
 const lgSave = () => { try { localStorage.setItem(LG_KEY, JSON.stringify(L)); } catch (e) {} };
-const STORES = ['ジャンボマックス888鳥取', 'UFO叶'];
+const STORES = ['ジャンボマックス888鳥取', 'UFO叶', 'UFO安長', 'マルハン湖山店', 'グランワールドカップ駅南店', 'グランワールドカップ秋里店'];
 function storeChoices() {
   const cnt = {};
   for (const e of L.entries) if (e.store && !STORES.includes(e.store)) cnt[e.store] = (cnt[e.store] || 0) + 1;
-  return [...STORES, ...Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])].slice(0, 6);
+  return [...STORES, ...Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])].slice(0, 8);
 }
 
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
