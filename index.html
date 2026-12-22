@@ -708,11 +708,14 @@ function group(list, k) {
   const g = {};
   for (const e of list) {
     const name = (e[k] || '（未入力）') + (k === 'machine' && kindOf(e) === 'pachi' ? '\u0000p' : '');
-    const s = g[name] ||= { n: 0, win: 0, sum: 0, inv: 0, back: 0, best: -Infinity, worst: Infinity, evN: 0, ev: 0 };
+    const s = g[name] ||= { n: 0, win: 0, sum: 0, inv: 0, back: 0, best: -Infinity, worst: Infinity, evN: 0, ev: 0, kinds: {}, ms: {} };
     const v = net(e);
     s.n++; s.sum += v; s.inv += e.invest; s.back += e.back; if (v > 0) s.win++;
     s.best = Math.max(s.best, v); s.worst = Math.min(s.worst, v);
     if (e.ev != null) { s.evN++; s.ev += e.ev; }
+    // 店別の内訳（スロット／パチンコ、機種ごと）
+    const kd = s.kinds[kindOf(e)] ||= { n: 0, sum: 0 }; kd.n++; kd.sum += v;
+    const mn = (kindOf(e) === 'pachi' ? 'パチ ' : '') + (e.machine || '（機種なし）'); s.ms[mn] = (s.ms[mn] || 0) + v;
   }
   const by = { sum: (a, b) => a[1].sum - b[1].sum, sumd: (a, b) => b[1].sum - a[1].sum, n: (a, b) => b[1].n - a[1].n || a[1].sum - b[1].sum,
     rate: (a, b) => b[1].win / b[1].n - a[1].win / a[1].n || b[1].n - a[1].n };
@@ -737,6 +740,10 @@ function statHtml(list, k) {
         <tr><td>一番勝った回</td><td class="${cls(s.best)}">${yen(s.best)}</td></tr>
         <tr><td>一番負けた回</td><td class="${cls(s.worst)}">${yen(s.worst)}</td></tr>
         ${s.evN ? `<tr><td>期待値の合計（${s.evN}回分）</td><td class="${cls(s.ev)}">${yen(s.ev)}</td></tr>` : ''}
+        ${k === 'store' ? Object.entries(s.kinds).map(([kk, x]) => `<tr><td>${kk === 'pachi' ? 'パチンコ' : 'スロット'}（${x.n}回）</td><td class="${cls(x.sum)}">${yen(x.sum)}</td></tr>`).join('') : ''}
+        ${k === 'store' && Object.keys(s.ms).length > 1 ? (() => { const ms = Object.entries(s.ms).sort((a, b) => b[1] - a[1]);
+          return `<tr><td>この店で一番勝った機種：${esc(ms[0][0])}</td><td class="${cls(ms[0][1])}">${yen(ms[0][1])}</td></tr>
+          <tr><td>この店で一番負けた機種：${esc(ms.at(-1)[0])}</td><td class="${cls(ms.at(-1)[1])}">${yen(ms.at(-1)[1])}</td></tr>`; })() : ''}
       </table></details>`;
   }).join('');
 }
@@ -803,11 +810,14 @@ function renderLedger() {
   if (E.length) {
     const per = L.statPeriod || 'year', pl = per === 'month' ? inMon : per === 'year' ? inYr : E;
     const seg = (attr, list, cur) => `<div class="seg" style="margin-bottom:8px">${list.map(x => `<button data-${attr}="${x.id}" class="${cur === x.id ? 'on' : ''}">${x.label}</button>`).join('')}</div>`;
-    h += `<div class="card"><p class="lg-title">機種別の成績</p>
-      ${seg('lgper', STAT_PERIODS, per)}${seg('lgsort', STAT_SORTS, L.statSort || 'sum')}
+    // 期間と並び順は店別・機種別で共通（どちらで押しても両方が切り替わる）
+    const segs = `${seg('lgper', STAT_PERIODS, per)}${seg('lgsort', STAT_SORTS, L.statSort || 'sum')}`;
+    h += `<div class="card"><p class="lg-title">店別の成績</p>${segs}
+      ${statHtml(pl, 'store')}
+      <p class="note">店を押すと、回収率やスロット・パチンコ別の収支、その店で勝った・負けた機種が見られます</p></div>`;
+    h += `<div class="card"><p class="lg-title">機種別の成績</p>${segs}
       ${statHtml(pl, 'machine')}
-      <p class="note">機種を押すと、投資・回収の合計や回収率が見られます</p>
-      <details data-k="stores" style="margin-top:8px"><summary>店別の成績</summary>${statHtml(pl, 'store')}</details></div>`;
+      <p class="note">機種を押すと、投資・回収の合計や回収率が見られます</p></div>`;
   }
 
   const inView = E.filter(e => e.date.startsWith(view));
