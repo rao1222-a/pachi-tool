@@ -90,6 +90,14 @@
   .mnav button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 16px; }
   .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
   .btn.del { color: var(--bad); }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-w { text-align: center; font-size: 11px; color: var(--sub); padding: 2px 0; }
+  .cal-d { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 4px 0;
+    background: #161a20; border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 12px; }
+  .cal-d b { font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: -.3px; }
+  .cal-d.win { background: rgba(46,204,113,.14); } .cal-d.lose { background: rgba(231,76,60,.14); }
+  .cal-d.today { border-color: var(--warn); } .cal-d.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .sun { color: #ff7b7b; } .sat { color: #7bb8ff; }
   details.stat { border-bottom: 1px solid var(--line); }
   details.stat summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 2px; font-weight: 400; font-size: 14px; list-style: none; }
   details.stat summary::-webkit-details-marker { display: none; }
@@ -713,6 +721,8 @@ const coinYen = () => draft?.kind === 'pachi' ? L.prate[draft.plend] : state.rat
 const net = e => e.back - e.invest;
 const total = a => a.reduce((s, e) => s + net(e), 0);
 const cls = n => n > 0 ? 'plus' : n < 0 ? 'minus' : '';
+// カレンダー用の短い金額（+1.2万、-8千）
+const shortYen = n => { const a = Math.abs(n), s = n > 0 ? '+' : n < 0 ? '-' : ''; return s + (a >= 10000 ? (a / 10000).toFixed(1).replace(/\.0$/, '') + '万' : a >= 1000 ? Math.round(a / 1000) + '千' : a); };
 const ym = s => `${s.slice(0, 4)}年${Number(s.slice(5, 7))}月`;
 
 // 期待値チェック画面で今見ている機種の期待値（入力がある中で一番高いもの）
@@ -727,7 +737,7 @@ function currentEv() {
   return best == null ? '' : Math.round(best);
 }
 
-let unitBefore = null, draft = null, editId = null, confirmDel = false, view = today().slice(0, 7);
+let selDay = null, unitBefore = null, draft = null, editId = null, confirmDel = false, view = today().slice(0, 7);
 // fromEv：期待値チェックから来たときだけ、見ていた機種と期待値を入れる
 function newDraft(kind = L.kind, fromEv = false) {
   const lastP = L.entries.find(e => kindOf(e) === 'pachi');
@@ -848,6 +858,31 @@ function renderLedger() {
     ${L.dayLimit > 0 && dayInv >= L.dayLimit ? '<div class="alert">今日の上限です。取り返そうとせず帰りましょう。</div>' : ''}
   </div>`;
 
+  // カレンダー（今月のすぐ下）
+  const inView = E.filter(e => e.date.startsWith(view));
+  if (selDay && !selDay.startsWith(view)) selDay = null;
+  const shown = selDay ? inView.filter(e => e.date === selDay) : inView;
+  const [vy, vm] = view.split('-').map(Number), first = new Date(vy, vm - 1, 1).getDay(), days = new Date(vy, vm, 0).getDate();
+  const byDay = {}; for (const e of inView) { const k = e.date; (byDay[k] ||= []).push(e); }
+  let cal = ['日', '月', '火', '水', '木', '金', '土'].map((w, i) => `<div class="cal-w${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${w}</div>`).join('');
+  for (let i = 0; i < first; i++) cal += '<div></div>';
+  for (let dd = 1; dd <= days; dd++) {
+    const ds = `${view}-${String(dd).padStart(2, '0')}`, list = byDay[ds], v = list ? total(list) : null, wd = (first + dd - 1) % 7;
+    cal += `<button class="cal-d${v == null ? '' : v > 0 ? ' win' : v < 0 ? ' lose' : ' even'}${ds === t ? ' today' : ''}${ds === selDay ? ' sel' : ''}" data-lgday="${ds}">
+      <span class="${wd === 0 ? 'sun' : wd === 6 ? 'sat' : ''}">${dd}</span>${v == null ? '' : `<b class="${cls(v)}">${shortYen(v)}</b>`}</button>`;
+  }
+  const playDays = Object.keys(byDay), winDays = playDays.filter(k => total(byDay[k]) > 0).length;
+  h += `<div class="card"><div class="mnav"><button data-lgmon="-1">‹</button>
+      <div style="text-align:center"><b>${ym(view)}</b><div class="${cls(total(inView))}" style="font-weight:700">${yen(total(inView))}</div></div>
+      <button data-lgmon="1">›</button></div>
+    <div class="cal">${cal}</div>
+    <p class="note" style="margin:6px 0 10px">${playDays.length ? `打った日 ${playDays.length}日　勝ち ${winDays}日・負け ${playDays.length - winDays}日` : ''}</p>
+    ${selDay ? `<div class="mnav" style="margin-bottom:0"><b>${Number(selDay.slice(5, 7))}/${Number(selDay.slice(8))} の記録</b><span class="${cls(total(shown))}" style="font-weight:700">${yen(total(shown))}</span><button data-lgday="${selDay}" style="padding:6px 10px;font-size:13px">月全体に戻す</button></div>` : ''}
+    ${shown.map(e => `<button class="ent" data-lgedit="${e.id}"><span>${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} ${kindOf(e) === 'pachi' ? '<span class="note">パチ</span> ' : ''}${esc(e.machine || '（機種なし）')}
+      <small>${esc(e.store)}　投資¥${e.invest.toLocaleString()}→回収¥${e.back.toLocaleString()}${e.ev != null ? `　期待値${yen(e.ev)}` : ''}${e.spin != null ? `　${e.spin}回/千円` : ''}${e.memo ? '　' + esc(e.memo) : ''}</small></span>
+      <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('') || (selDay ? '<p class="note">この日の記録はありません</p>' : '<p class="note">この月の記録はありません</p>')}
+    <p class="note">日付を押すとその日の記録だけ出ます。記録を押すと直せます</p></div>`;
+
   h += `<div class="card"><p class="lg-title">今年（${yr}年）</p>
     <div class="lg-big ${cls(yrT)}">${yen(yrT)}</div><p class="note">${inYr.length}回</p>
     <table style="margin-top:8px">
@@ -873,14 +908,6 @@ function renderLedger() {
       <p class="note">機種を押すと、投資・回収の合計や回収率が見られます</p></div>`;
   }
 
-  const inView = E.filter(e => e.date.startsWith(view));
-  h += `<div class="card"><div class="mnav"><button data-lgmon="-1">‹</button>
-      <div style="text-align:center"><b>${ym(view)}</b><div class="${cls(total(inView))}" style="font-weight:700">${yen(total(inView))}</div></div>
-      <button data-lgmon="1">›</button></div>
-    ${inView.map(e => `<button class="ent" data-lgedit="${e.id}"><span>${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} ${kindOf(e) === 'pachi' ? '<span class="note">パチ</span> ' : ''}${esc(e.machine || '（機種なし）')}
-      <small>${esc(e.store)}　投資¥${e.invest.toLocaleString()}→回収¥${e.back.toLocaleString()}${e.ev != null ? `　期待値${yen(e.ev)}` : ''}${e.spin != null ? `　${e.spin}回/千円` : ''}${e.memo ? '　' + esc(e.memo) : ''}</small></span>
-      <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('') || '<p class="note">この月の記録はありません</p>'}
-    <p class="note">記録を押すと直せます</p></div>`;
 
   h += `<div class="card"><details data-k="settings"><summary>上限・換金率・バックアップ</summary>
     <div class="grid2" style="margin-top:8px">
@@ -1001,9 +1028,10 @@ document.addEventListener('click', e => {
     L.entries = L.entries.filter(y => y.id !== editId); editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } confirmDel = false; draft = newDraft();
     lgSave(); renderLedger(); return;
   }
+  if (d.lgday) { selDay = selDay === d.lgday ? null : d.lgday; renderLedger(); return; }
   if (d.lgmon) {
     const [y, m] = view.split('-').map(Number), dt = new Date(y, m - 1 + Number(d.lgmon), 1);
-    view = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; renderLedger(); return;
+    view = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`; selDay = null; renderLedger(); return;
   }
   if (d.lgcsv) {
     const a = document.createElement('a');
