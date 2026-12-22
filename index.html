@@ -9,130 +9,124 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
+  /* 色：青＝選択と主ボタン、緑／赤＝勝ち負けだけ、黄＝注意だけ。文字は 12 / 14 / 16 / 22px の4段 */
   :root {
-    --bg: #111418; --card: #1b2027; --line: #2c333d; --text: #e9edf2; --sub: #9aa4b2;
+    --bg: #111418; --card: #1b2027; --line: #2c333d; --text: #e9edf2; --sub: #9aa4b2; --dim: #6f7987;
+    --field: #0d1014; --raise: #222831; --sel: #2a3a4f;
     --accent: #4da3ff; --good: #2ecc71; --warn: #f1c40f; --bad: #e74c3c;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px;
     font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
-    padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
-  h1 { font-size: 18px; margin: 4px 0 12px; }
-  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .tabs button { flex: 1 1 30%; padding: 12px 6px; border-radius: 10px; border: 1px solid var(--line);
-    background: var(--card); color: var(--sub); font-size: 15px; font-weight: 600; }
-  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .tabs button.find { flex-basis: 100%; color: var(--text); }
-  #q { width: 100%; background: #0d1014; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 12px; font-size: 17px; }
+    padding: 10px 12px calc(24px + env(safe-area-inset-bottom)); }
+  button { font-family: inherit; }
+
+  /* 一番上の切り替え（収支／期待値チェック）：塗りは使わず、選んだ側だけ明るく */
+  .modes { display: flex; gap: 4px; margin: 0 0 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+  .modes button { flex: 1; padding: 9px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font-size: 16px; font-weight: 700; }
+  .modes button.on { background: var(--sel); color: var(--text); }
+  body.lg #tabs, body.lg #finder, body.lg #app { display: none !important; }
+  body:not(.lg) #ledger { display: none; }
+
+  /* 収支の中のタブ：下線のタブ */
+  .subtabs { position: sticky; top: 0; z-index: 2; display: flex; background: var(--bg); margin: 0 0 8px; border-bottom: 1px solid var(--line); }
+  .subtabs button { flex: 1; padding: 10px 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--sub); font-size: 14px; font-weight: 700; margin-bottom: -1px; }
+  .subtabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+
+  /* 横に流れる選択ボタン（店・貸し玉・期待値チェックの機種） */
+  .chips, .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
+  .chips button, .tabs button { flex: 0 0 auto; min-height: 34px; padding: 6px 12px; border-radius: 17px; border: 1px solid var(--line); background: #161a20;
+    color: var(--sub); font-size: 14px; white-space: nowrap; }
+  .chips button.on, .tabs button.on { background: var(--sel); color: var(--text); border-color: var(--accent); font-weight: 600; }
+  .tabs button.find { color: var(--text); order: -1; }
+
+  #q { width: 100%; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-size: 16px; }
   #list { max-height: 40vh; max-height: 40dvh; overflow-y: auto; margin-top: 8px; }
   #list button { display: block; width: 100%; text-align: left; background: transparent; color: var(--text); border: 0;
-    border-bottom: 1px solid var(--line); padding: 12px 4px; font-size: 15px; }
-  #list button small { color: var(--sub); margin-left: 6px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-  .row { margin-bottom: 10px; }
+    border-bottom: 1px solid var(--line); padding: 10px 4px; font-size: 14px; }
+  #list button small { color: var(--sub); margin-left: 6px; font-size: 12px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .row { margin-bottom: 8px; }
   .row:last-child { margin-bottom: 0; }
-  .row > label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 4px; }
-  label { font-size: 13px; color: var(--sub); }
-  .field { margin-bottom: 12px; }
-  .field label { display: block; margin-bottom: 4px; }
-  input[type=number], textarea { width: 100%; background: #0d1014; color: var(--text); border: 1px solid var(--line);
-    border-radius: 8px; padding: 12px; font-size: 22px; }
-  textarea { font-size: 15px; min-height: 90px; font-family: ui-monospace, monospace; }
+  .row > label, label { display: block; font-size: 12px; color: var(--sub); margin-bottom: 3px; }
+  .field { margin-bottom: 8px; }
+  input[type=number], input[type=text], input[type=date], select, textarea { width: 100%; background: var(--field); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 16px; font-family: inherit; }
+  input[type=number] { font-variant-numeric: tabular-nums; }
+  textarea { font-size: 14px; min-height: 90px; font-family: ui-monospace, monospace; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
   .seg { display: flex; flex-wrap: wrap; gap: 6px; }
-  .seg button { flex: 1 1 auto; padding: 10px 8px; background: #161a20; color: var(--sub); border: 1px solid var(--line);
-    border-radius: 8px; font-size: 14px; }
-  .seg button.on { background: #2a3a4f; color: var(--text); border-color: var(--accent); font-weight: 600; }
+  .seg button { flex: 1 1 auto; min-height: 36px; padding: 6px 8px; background: #161a20; color: var(--sub); border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+  .seg button.on { background: var(--sel); color: var(--text); border-color: var(--accent); font-weight: 600; }
+  .seg.mini { flex-wrap: nowrap; } .seg.mini button { min-height: 34px; padding: 4px 8px; }
+  /* 小さい文字だけの切り替え（期間・並び順） */
+  .tlinks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 2px 0 6px; font-size: 12px; color: var(--dim); }
+  .tlinks button { border: 0; background: transparent; color: var(--sub); font-size: 12px; padding: 6px 0; }
+  .tlinks button.on { color: var(--accent); font-weight: 700; }
   .step { display: flex; gap: 6px; margin-top: 6px; }
-  .step button { flex: 1; padding: 10px 0; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 14px; }
-  /* 入力中も判定が見えるよう画面上部に固定 */
+  .step button { flex: 1; min-height: 36px; padding: 6px 0; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); color: var(--text); font-size: 14px; }
+  .btn { width: 100%; min-height: 42px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); color: var(--text); font-size: 14px; margin-top: 6px; }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+  .btn.del { color: var(--bad); }
+  .mini-btn { min-height: 30px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); color: var(--text); font-size: 12px; }
+  .linkbtn { border: 0; background: transparent; color: var(--accent); font-size: 12px; padding: 6px 0; }
+
+  /* 期待値チェックの判定 */
   #verdict { position: sticky; top: 0; z-index: 1; box-shadow: 0 0 0 4px var(--bg); }
-  .verdict { font-size: 26px; font-weight: 800; text-align: center; padding: 10px; border-radius: 10px; margin-bottom: 10px; }
+  .verdict { font-size: 22px; font-weight: 800; text-align: center; padding: 8px; border-radius: 10px; margin-bottom: 8px; }
   .v-good { background: linear-gradient(rgba(46,204,113,.15), rgba(46,204,113,.15)) var(--bg); color: var(--good); }
   .v-warn { background: linear-gradient(rgba(241,196,15,.15), rgba(241,196,15,.15)) var(--bg); color: var(--warn); }
   .v-bad  { background: linear-gradient(rgba(231,76,60,.12), rgba(231,76,60,.12)) var(--bg); color: var(--bad); }
-  .v-none { background: #222831; color: var(--sub); font-size: 18px; }
-  .stop { font-size: 14px; background: #222831; border-radius: 8px; padding: 10px; margin-bottom: 12px; line-height: 1.5; }
-  .stop b { color: var(--warn); }
+  .v-none { background: var(--raise); color: var(--sub); font-size: 16px; }
+  .stop { font-size: 14px; background: var(--raise); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; line-height: 1.5; }
+  .stop b { color: var(--text); }
+
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  td { padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  td { padding: 6px 4px; border-bottom: 1px solid var(--line); }
   td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
-  .big td:last-child { font-size: 20px; }
+  .big td:last-child { font-size: 22px; }
   .note { font-size: 12px; color: var(--sub); line-height: 1.6; }
-  .gt { margin: 12px 0 4px; font-weight: 700; font-size: 14px; color: var(--accent); }
+  .gt { margin: 10px 0 4px; font-weight: 700; font-size: 14px; color: var(--accent); }
   ul.guide { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
   ul.guide li { margin-bottom: 4px; }
   details summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .grid2 input { font-size: 17px; padding: 9px; }
-  .btn { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 14px; margin-top: 8px; }
-  /* 期待値チェック / 収支 の切り替え */
-  .modes { display: flex; gap: 4px; margin: 2px 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
-  .modes button { flex: 1; padding: 10px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font-size: 16px; font-weight: 700; }
-  .modes button.on { background: var(--accent); color: #fff; }
-  body.lg #tabs, body.lg #finder, body.lg #app { display: none !important; }
-  body:not(.lg) #ledger { display: none; }
-  #ledger input[type=text], #ledger input[type=date], #ledger select { width: 100%; background: #0d1014; color: var(--text); border: 1px solid var(--line);
-    border-radius: 8px; padding: 10px; font-size: 16px; }
-  #ledger input[type=number] { font-size: 20px; padding: 10px; }
-  .lg-title { font-weight: 700; margin: 0 0 10px; font-size: 15px; }
-  .lg-big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* 収支 */
   .plus { color: var(--good); } .minus { color: var(--bad); }
-  .bar { height: 10px; background: #0d1014; border-radius: 5px; overflow: hidden; margin: 6px 0 2px; }
-  .bar i { display: block; height: 100%; background: var(--accent); }
-  .bar i.over { background: var(--bad); }
-  .alert { background: rgba(231,76,60,.15); color: var(--bad); border-radius: 8px; padding: 10px; font-weight: 700; margin-top: 8px; font-size: 14px; }
-  .prev { text-align: center; font-size: 18px; font-weight: 800; margin: 4px 0; font-variant-numeric: tabular-nums; }
-  .ent { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent;
-    color: var(--text); border: 0; border-bottom: 1px solid var(--line); padding: 10px 2px; font-size: 14px; }
-  .ent small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
-  .ent b { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .mnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-  .mnav button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 16px; }
-  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
-  .btn.del { color: var(--bad); }
-  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
-  .cal-w { text-align: center; font-size: 11px; color: var(--sub); padding: 2px 0; }
-  .cal-d { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 4px 0;
-    background: #161a20; border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 12px; }
-  .cal-d b { font-size: 11px; font-variant-numeric: tabular-nums; letter-spacing: -.3px; }
-  .cal-d.win { background: rgba(46,204,113,.14); } .cal-d.lose { background: rgba(231,76,60,.14); }
-  .cal-d.today { border-color: var(--warn); } .cal-d.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .sun { color: #ff7b7b; } .sat { color: #7bb8ff; }
-  /* 収支：コンパクト表示 */
-  #ledger .card { padding: 10px 12px; margin-bottom: 8px; }
-  #ledger .field { margin-bottom: 8px; }
-  #ledger .field label { font-size: 12px; margin-bottom: 3px; }
-  #ledger input[type=number] { font-size: 18px; padding: 8px; }
-  #ledger input[type=text], #ledger input[type=date], #ledger select { padding: 8px; font-size: 15px; }
-  .subtabs { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 0 0 8px; margin: 0; flex-wrap: nowrap; }
-  .subtabs button { padding: 9px 4px; font-size: 15px; font-weight: 700; }
-  .seg.mini { flex-wrap: nowrap; } .seg.mini button { padding: 6px 8px; font-size: 13px; }
   .sum1 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .sum1 > b { font-size: 22px; font-variant-numeric: tabular-nums; }
-  .chips { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
-  .chips::-webkit-scrollbar { display: none; }
-  .chips button { flex: 0 0 auto; padding: 7px 10px; border-radius: 16px; border: 1px solid var(--line); background: #161a20; color: var(--sub); font-size: 13px; white-space: nowrap; }
-  .chips button.on { background: #2a3a4f; color: var(--text); border-color: var(--accent); font-weight: 600; }
-  .unit { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: middle; }
-  .unit button { padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line); background: #161a20; color: var(--sub); font-size: 12px; }
-  .unit button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
-  #ledger .step button { padding: 7px 0; font-size: 13px; }
-  #ledger .prev { font-size: 16px; margin: 2px 0; }
-  #ledger .btn { padding: 10px; margin-top: 6px; }
-  #ledger .ent { padding: 8px 2px; }
-  .mini-btn { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 12px; }
-  #ledger .mnav { margin-bottom: 4px; } #ledger .mnav button { padding: 6px 12px; }
+  .sum1 .ttl { font-size: 16px; font-weight: 700; }
+  .sum1 .seg { flex: 0 0 auto; } .sum1 .seg button { flex: 0 0 auto; padding: 4px 12px; }
+  .prev { text-align: center; font-size: 16px; font-weight: 800; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  .ent { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent;
+    color: var(--text); border: 0; border-bottom: 1px solid var(--line); padding: 8px 2px; font-size: 14px; }
+  .ent small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
+  .ent b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .mnav button { min-width: 40px; min-height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); color: var(--text); font-size: 16px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .cal-w { text-align: center; font-size: 12px; color: var(--sub); padding: 2px 0; }
+  .cal-d { min-height: 42px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; padding: 3px 0;
+    background: #161a20; border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-size: 12px; }
+  .cal-d b { font-size: 12px; font-variant-numeric: tabular-nums; letter-spacing: -.4px; }
+  .cal-d.win { background: rgba(46,204,113,.14); } .cal-d.lose { background: rgba(231,76,60,.14); }
+  .cal-d.today { border-color: rgba(233,237,242,.7); } .cal-d.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  /* 土日は色でなく薄さで分ける（赤・緑は勝ち負け専用） */
+  .wkend { color: var(--dim); }
   .has-spark { position: relative; overflow: hidden; }
   .has-spark > :not(.spark) { position: relative; }
   .spark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  .demo-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(241,196,15,.12); color: var(--warn); font-size: 13px; }
-  .cal-d { min-height: 40px; padding: 3px 0; }
+  .yr-head { margin: -10px -12px 6px; padding: 10px 12px 12px; border-bottom: 1px solid var(--line); }
+  .demo-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 4px 4px 4px 8px; border-radius: 8px; background: rgba(241,196,15,.12); color: var(--warn); font-size: 12px; }
   details.stat { border-bottom: 1px solid var(--line); }
-  details.stat summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 2px; font-weight: 400; font-size: 14px; list-style: none; }
+  details.stat summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 2px; font-weight: 400; font-size: 14px; list-style: none; }
   details.stat summary::-webkit-details-marker { display: none; }
   details.stat summary .sn small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
   details.stat summary b { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  details.stat table { margin: 0 0 8px; font-size: 13px; }
+  details.stat table { margin: 0 0 8px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -505,16 +499,17 @@ function render() {
   document.getElementById('tabs').innerHTML = state.recent.filter(k => state.cfg[k]).slice(0, 6).map(k =>
     `<button class="${state.tab === k ? 'on' : ''}" data-tab="${k}">${state.cfg[k].name}</button>`).join('') +
     `<button class="find" data-find="1">🔍 機種を探す（${Object.keys(state.cfg).length}）</button>`;
+  document.querySelector('#tabs .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   const m = state.cfg[state.tab];
   const inp = state.input[state.tab] || (state.input[state.tab] = {});
   const sit = m.situations.find(s => s.id === sitOf());
 
   let html = `<div class="card">
-    <details class="row" id="hall"><summary style="font-size:13px;color:var(--sub)">ホール：${hallLabel()}</summary>
+    <details class="row" id="hall"><summary style="font-size:12px;color:var(--sub)">ホール：${hallLabel()}</summary>
       <div class="seg" style="margin-top:8px">
         ${RATES.map(r => `<button data-rate="${r.id}" class="${state.rate === r.id ? 'on' : ''}">${r.label}</button>`).join('')}</div>
       <div class="field" style="margin-top:8px"><label>1000円あたりの貸し枚数</label>
-        <input type="number" inputmode="numeric" data-lend="1" value="${state.lend}" style="font-size:17px;padding:9px"></div>
+        <input type="number" inputmode="numeric" data-lend="1" value="${state.lend}"></div>
     </details>
     <div class="row"><label>状況</label><div class="seg">
       ${m.situations.map(s => `<button data-sit="${s.id}" class="${sit.id === s.id ? 'on' : ''}">${s.label}</button>`).join('')}</div></div>
@@ -723,7 +718,7 @@ function borderHtml(d) {
   const spin = lgNum(d.spin), diff = spin == null ? null : spin - r.per1000;
   const tbl = ['eq', '28', '30', '33'].filter(k => r.b[k]).map(k => `${k === 'eq' ? '等価' : k + '玉'} ${r.b[k]}`).join(' ／ ');
   return `<div class="stop" style="margin:6px 0 0">
-    <b>ボーダー：</b>1000円あたり <b style="color:var(--text);font-size:17px">${r.per1000.toFixed(1)}回</b>
+    <b>ボーダー：</b>1000円あたり <b style="font-size:16px">${r.per1000.toFixed(1)}回</b>
     ${r.p.id !== 'p4' ? `（250玉あたり ${r.per250.toFixed(1)}回）` : ''}
     <div class="note">換金1玉＝${L.prate[r.p.id]}円で計算 ／ 表（250玉あたり）：${tbl}</div>
     ${r.b.set ? `<div class="note">設定付き機種。上は設定1の値（250玉あたり：${Object.entries(r.b.set).map(([k, v]) => `${esc(k)} ${v}`).join(' ／ ')}）</div>` : ''}
@@ -766,9 +761,10 @@ function currentEv() {
   return best == null ? '' : Math.round(best);
 }
 
-let selDay = null, unitBefore = null, draft = null, editId = null, confirmDel = false, view = today().slice(0, 7);
+let storeOther = false, machineManual = false, selDay = null, unitBefore = null, draft = null, editId = null, confirmDel = false, view = today().slice(0, 7);
 // fromEv：期待値チェックから来たときだけ、見ていた機種と期待値を入れる
 function newDraft(kind = L.kind, fromEv = false) {
+  machineManual = false;
   const lastP = L.entries.find(e => kindOf(e) === 'pachi');
   const base = { date: today(), store: L.entries[0]?.store || STORES[0], invest: '', back: '', memo: '', kind, plend: lastP?.plend || L.plend };
   // パチンコは期待値チェックの対象外なので、前回打った機種を入れておく
@@ -780,6 +776,7 @@ function setMode(mode) {
   L.mode = mode;
   document.body.classList.toggle('lg', mode === 'lg');
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  if (mode === 'ev') document.querySelector('#tabs .on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   if (mode === 'lg') {
     // 書きかけでなければ、今見ていた機種と期待値を入れ直す
     if (!editId && (!draft || (draft.invest === '' && draft.back === ''))) draft = newDraft(fromEv ? 'slot' : L.kind, fromEv);
@@ -848,12 +845,16 @@ function renderLedger() {
   const pickRates = !hall ? [] : isP ? (hall.rates[d.plend] ? [d.plend] : []) : Object.keys(hall.rates).filter(r => r.startsWith('s'));
   const rateLabel = r => hall.labels[r] || r;
   const tab = L.lgTab || 'rec';
+  // 店のボタンにない店なら入力欄を出す。機種は一覧にあればリスト、なければ手入力
+  const otherStore = storeOther || (!!d.store && !storeChoices().includes(d.store));
+  const inList = pickRates.some(r => hall.rates[r].some(x => x[0] === d.machine));
+  const manualMachine = machineManual;
   const entHtml = list => list.map(e => `<button class="ent" data-lgedit="${e.id}"><span>${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} ${kindOf(e) === 'pachi' ? '<span class="note">パチ</span> ' : ''}${esc(e.machine || '（機種なし）')}
       <small>${esc(e.store)}　¥${e.invest.toLocaleString()}→¥${e.back.toLocaleString()}${e.ev != null ? `　期待値${yen(e.ev)}` : ''}${e.spin != null ? `　${e.spin}回/千円` : ''}${e.memo ? '　' + esc(e.memo) : ''}</small></span>
       <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('');
 
   // どのタブでも上に出す：今月の収支と上限
-  let h = `<div class="seg subtabs">${[['rec', '記録'], ['cal', 'カレンダー'], ['stat', '成績']].map(([id, lb]) =>
+  let h = `<div class="subtabs">${[['rec', '記録'], ['cal', 'カレンダー'], ['stat', '成績']].map(([id, lb]) =>
     `<button data-lgtab="${id}" class="${tab === id ? 'on' : ''}">${lb}</button>`).join('')}</div>
   <div class="card sumbar has-spark">${sparkSvg(inMon, mon + '-01', t)}
     <div class="sum1"><span class="note">今月</span><b class="${cls(monT)}">${yen(monT)}</b><span class="note">${inMon.length}回 ${wins}勝${inMon.length - wins}敗</span></div>
@@ -863,25 +864,27 @@ function renderLedger() {
   if (tab === 'rec') {
     const todays = E.filter(e => e.date === d.date);
     h += `<div class="card lgform">
-    <div class="sum1" style="margin-bottom:8px"><b style="font-size:15px">${editId ? '記録を直す' : '記録する'}</b>
+    <div class="sum1" style="margin-bottom:8px;align-items:center"><span class="ttl">${editId ? '記録を直す' : '記録する'}</span>
       <div class="seg mini"><button data-lgkind="slot" class="${isP ? '' : 'on'}">スロット</button><button data-lgkind="pachi" class="${isP ? 'on' : ''}">パチンコ</button></div></div>
     ${isP ? `<div class="chips">${PLEND.filter(p => !hall || hall.rates[p.id] || d.plend === p.id).map(p => `<button data-lgplend="${p.id}" class="${d.plend === p.id ? 'on' : ''}">${p.label}</button>`).join('')}</div>` : ''}
-    <div class="chips">${storeChoices().map(s => `<button data-lgstore="${esc(s)}" class="${d.store === s ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
-    <div class="grid2">
-      <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
-      <div class="field"><label>店（ほかの店は入力）</label><input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}"></div>
-    </div>
-    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${pickRates.length ? '下のリストからも選べます' : ''}" value="${esc(d.machine)}">${pickRates.length ? `
-      <select data-lgpick="1" style="margin-top:6px"><option value="">${esc(hall.store)}の${isP ? rateLabel(d.plend) : 'スロット'}から選ぶ（${pickRates.reduce((s, r) => s + hall.rates[r].length, 0)}機種）</option>${pickRates.map(r => `<optgroup label="${esc(rateLabel(r))}">${hall.rates[r].map(([n, u]) => `<option value="${esc(n)}">${esc(n)}（${u}台${isP && borderFor(n, d.plend) ? '・ボーダー' + borderFor(n, d.plend).per1000.toFixed(1) : ''}）</option>`).join('')}</optgroup>`).join('')}</select>` : ''}
+    <div class="chips">${storeChoices().map(s => `<button data-lgstore="${esc(s)}" class="${d.store === s && !otherStore ? 'on' : ''}">${esc(s)}</button>`).join('')}<button data-lgother="1" class="${otherStore ? 'on' : ''}">＋ほかの店</button></div>
+    ${otherStore ? `<div class="field"><label>店名</label><input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}" placeholder="店名を入力"></div>` : ''}
+    <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
+    <div class="field"><label>機種</label>${pickRates.length ? `
+      <select data-lgpick="1"><option value="">${esc(hall.store)}の${isP ? rateLabel(d.plend) : 'スロット'}から選ぶ（${pickRates.reduce((s, r) => s + hall.rates[r].length, 0)}機種）</option>${pickRates.map(r => `<optgroup label="${esc(rateLabel(r))}">${hall.rates[r].map(([n, u]) => `<option value="${esc(n)}"${n === d.machine ? ' selected' : ''}>${esc(n)}（${u}台${isP && borderFor(n, d.plend) ? '・ボーダー' + borderFor(n, d.plend).per1000.toFixed(1) : ''}）</option>`).join('')}</optgroup>`).join('')}</select>
+      ${manualMachine ? '' : `<button class="linkbtn" data-lgmanual="1">${d.machine && !inList ? `入力した機種：${esc(d.machine)}（直す）` : '一覧にない機種を入力'}</button>`}` : ''}
+      ${!pickRates.length || manualMachine ? `<input type="text" data-lg="machine" list="lg-machines" value="${esc(d.machine)}" placeholder="機種名" style="margin-top:${pickRates.length ? 6 : 0}px">` : ''}
       <div id="lg-border">${borderHtml(d)}</div></div>
     ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...pickRates.flatMap(r => hall.rates[r].map(x => x[0])), ...(isP ? [] : Object.values(state.cfg).map(m => m.name))])}
     <div class="grid2">
       <div class="field"><label>投資（円）</label><input type="number" inputmode="numeric" data-lg="invest" value="${d.invest}" placeholder="0"></div>
-      <div class="field"><label>回収 <span class="unit">${[['mai', tama], ['yen', '円']].map(([u, lb]) => `<button data-lgunit="${u}" class="${L.unit === u ? 'on' : ''}">${lb}</button>`).join('')}</span></label>
+      <div class="field"><label>回収（${isMai ? tama + '数' : '円'}）</label>
         <input type="number" inputmode="numeric" data-lg="back" value="${d.back}" placeholder="0"></div>
     </div>
-    <div class="step" style="margin:-4px 0 4px">${[-1000, 1000, 5000, 10000].map(x => `<button data-lgstep="${x}">${x > 0 ? '+' : '-'}${Math.abs(x) >= 10000 ? Math.abs(x) / 10000 + '万' : Math.abs(x) / 1000 + '千'}</button>`).join('')}</div>
-    <p class="note" style="margin:0 0 8px">${isMai ? (isP ? `回収は1玉=${coinYen()}円で円に直します` : `回収は1枚=${coinYen().toFixed(2)}円で円に直します（${hallLabel()}）`) : '回収は換金した金額（貯玉分も円で）'}</p>
+    <div class="grid2" style="margin:-2px 0 8px">
+      <div class="step" style="margin:0">${[-1000, 1000, 5000, 10000].map(x => `<button data-lgstep="${x}">${x < 0 ? '-1千' : '+' + (x >= 10000 ? x / 10000 + '万' : x / 1000 + '千')}</button>`).join('')}</div>
+      <div class="seg mini">${[['mai', tama + '数'], ['yen', '円']].map(([u, lb]) => `<button data-lgunit="${u}" class="${L.unit === u ? 'on' : ''}">${lb}</button>`).join('')}</div>
+    </div>
     <div class="grid2">
       ${isP ? `<div class="field"><label>回転数（1000円あたり）</label><input type="number" inputmode="decimal" step="0.1" data-lg="spin" value="${d.spin ?? ''}" placeholder="例：18.5"></div>` : ''}
       <div class="field"><label>期待値（円・空欄＝なし）</label><input type="number" inputmode="numeric" data-lg="ev" value="${d.ev}" placeholder="なし"></div>
@@ -892,7 +895,7 @@ function renderLedger() {
     <button class="btn pri" data-lgsave="1">${editId ? '直して保存' : '記録する'}</button>
     ${editId ? `<div class="grid2"><button class="btn del" data-lgdel="1">この記録を消す</button><button class="btn" data-lgcancel="1">やめる</button></div>` : ''}
     </div>`;
-    if (todays.length && !editId) h += `<div class="card"><div class="sum1"><b style="font-size:14px">${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))} の記録</b><b class="${cls(total(todays))}">${yen(total(todays))}</b></div>${entHtml(todays)}</div>`;
+    if (todays.length && !editId) h += `<div class="card"><div class="sum1"><b>${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))} の記録</b><b class="${cls(total(todays))}">${yen(total(todays))}</b></div>${entHtml(todays)}</div>`;
   }
 
   if (tab === 'cal') {
@@ -901,12 +904,12 @@ function renderLedger() {
     const shown = selDay ? inView.filter(e => e.date === selDay) : inView;
     const [vy, vm] = view.split('-').map(Number), first = new Date(vy, vm - 1, 1).getDay(), days = new Date(vy, vm, 0).getDate();
     const byDay = {}; for (const e of inView) (byDay[e.date] ||= []).push(e);
-    let cal = ['日', '月', '火', '水', '木', '金', '土'].map((w, i) => `<div class="cal-w${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${w}</div>`).join('');
+    let cal = ['日', '月', '火', '水', '木', '金', '土'].map((w, i) => `<div class="cal-w${i === 0 || i === 6 ? ' wkend' : ''}">${w}</div>`).join('');
     for (let i = 0; i < first; i++) cal += '<div></div>';
     for (let dd = 1; dd <= days; dd++) {
       const ds = `${view}-${String(dd).padStart(2, '0')}`, list = byDay[ds], v = list ? total(list) : null, wd = (first + dd - 1) % 7;
       cal += `<button class="cal-d${v == null ? '' : v > 0 ? ' win' : v < 0 ? ' lose' : ' even'}${ds === t ? ' today' : ''}${ds === selDay ? ' sel' : ''}" data-lgday="${ds}">
-        <span class="${wd === 0 ? 'sun' : wd === 6 ? 'sat' : ''}">${dd}</span>${v == null ? '' : `<b class="${cls(v)}">${shortYen(v)}</b>`}</button>`;
+        <span class="${wd === 0 || wd === 6 ? 'wkend' : ''}">${dd}</span>${v == null ? '' : `<b class="${cls(v)}">${shortYen(v)}</b>`}</button>`;
     }
     const playDays = Object.keys(byDay), winDays = playDays.filter(k => total(byDay[k]) > 0).length;
     h += `<div class="card"><div class="mnav"><button data-lgmon="-1">‹</button>
@@ -915,7 +918,7 @@ function renderLedger() {
         <button data-lgmon="1">›</button></div>
       <div class="cal">${cal}</div></div>
       <div class="card">
-      ${selDay ? `<div class="sum1"><b style="font-size:14px">${Number(selDay.slice(5, 7))}/${Number(selDay.slice(8))} の記録</b><b class="${cls(total(shown))}">${yen(total(shown))}</b><button class="mini-btn" data-lgday="${selDay}">月全体</button></div>` : ''}
+      ${selDay ? `<div class="sum1"><b>${Number(selDay.slice(5, 7))}/${Number(selDay.slice(8))} の記録</b><b class="${cls(total(shown))}">${yen(total(shown))}</b><button class="mini-btn" data-lgday="${selDay}">月全体</button></div>` : ''}
       ${entHtml(shown) || `<p class="note">${selDay ? 'この日の記録はありません' : 'この月の記録はありません'}</p>`}
       <p class="note">日付を押すとその日だけ。記録を押すと直せます</p></div>`;
   }
@@ -923,12 +926,12 @@ function renderLedger() {
   if (tab === 'stat' && !E.length) h += `<div class="card"><p class="note" style="margin-top:0">まだ記録がありません。どんな画面になるか見るなら、今月分のサンプルを入れられます（あとで消せます）。</p><button class="btn pri" data-lgdemo="add">サンプルを入れてみる</button></div>`;
   if (tab === 'stat') {
     const evSum = withEv.reduce((s, e) => s + e.ev, 0);
-    h += `<div class="card has-spark">${sparkSvg(inYr, inYr.length ? inYr[inYr.length - 1].date : t, t)}<div class="sum1"><b style="font-size:15px">${yr}年</b><b class="${cls(yrT)}" style="font-size:20px">${yen(yrT)}</b><span class="note">${inYr.length}回</span></div>
+    h += `<div class="card"><div class="has-spark yr-head">${sparkSvg(inYr, inYr.length ? inYr[inYr.length - 1].date : t, t)}<div class="sum1"><span class="ttl">${yr}年</span><b class="${cls(yrT)}">${yen(yrT)}</b><span class="note">${inYr.length}回</span></div></div>
       <table style="margin-top:4px">
         ${['slot', 'pachi'].map(k => { const a = inYr.filter(e => kindOf(e) === k); return a.length ? `<tr><td>${k === 'slot' ? 'スロット' : 'パチンコ'}（${a.length}回）</td><td class="${cls(total(a))}">${yen(total(a))}</td></tr>` : ''; }).join('')}
         <tr><td>期待値プラスで打った（${plusEv.length}回）</td><td class="${cls(total(plusEv))}">${yen(total(plusEv))}</td></tr>
         <tr><td>期待値なし・マイナス（${noEv.length}回）</td><td class="${cls(total(noEv))}">${yen(total(noEv))}</td></tr>
-        ${withEv.length ? `<tr><td>期待値の合計 → 実際（${withEv.length}回）</td><td><span class="${cls(evSum)}">${yen(evSum)}</span> → <span class="${cls(total(withEv))}">${yen(total(withEv))}</span></td></tr>` : ''}
+        ${withEv.length ? `<tr><td>期待値の合計（記録した${withEv.length}回）</td><td class="${cls(evSum)}">${yen(evSum)}</td></tr><tr><td>同じ${withEv.length}回の実際の収支</td><td class="${cls(total(withEv))}">${yen(total(withEv))}</td></tr>` : ''}
       </table>
       <p class="note">期待値プラスの台だけ打てば、回数が増えるほど実際の収支が期待値の合計に近づきます</p></div>`;
     if (E.length) {
@@ -936,7 +939,8 @@ function renderLedger() {
       const seg = (attr, list, cur) => `<div class="seg mini" style="margin-bottom:6px">${list.map(x => `<button data-${attr}="${x.id}" class="${cur === x.id ? 'on' : ''}">${x.label}</button>`).join('')}</div>`;
       const sv = L.statView || 'store';
       // 期間・並び順・店別/機種別を1枚にまとめる
-      h += `<div class="card">${seg('lgsv', [{ id: 'store', label: '店別' }, { id: 'machine', label: '機種別' }], sv)}${seg('lgper', STAT_PERIODS, per)}${seg('lgsort', STAT_SORTS, L.statSort || 'sum')}
+      const tl = (attr, list, cur) => list.map(x => `<button data-${attr}="${x.id}" class="${cur === x.id ? 'on' : ''}">${x.label}</button>`).join('');
+      h += `<div class="card">${seg('lgsv', [{ id: 'store', label: '店別' }, { id: 'machine', label: '機種別' }], sv)}<div class="tlinks">${tl('lgper', STAT_PERIODS, per)}<span>｜</span>${tl('lgsort', STAT_SORTS, L.statSort || 'sum')}</div>
         ${statHtml(pl, sv)}
         <p class="note">${sv === 'store' ? '店を押すと回収率やスロット・パチンコ別、勝った・負けた機種' : '機種を押すと投資・回収の合計や回収率'}が見られます</p></div>`;
     }
@@ -1040,7 +1044,7 @@ document.getElementById('ledger').addEventListener('input', e => {
 });
 document.getElementById('ledger').addEventListener('change', e => {
   if (e.target.dataset.lglim || e.target.dataset.lgprate || e.target.dataset.lg === 'store') renderLedger();
-  if (e.target.dataset.lgpick && e.target.value) { draft.machine = e.target.value; document.querySelector('[data-lg="machine"]').value = e.target.value; e.target.value = ''; updateBorder(); }
+  if (e.target.dataset.lgpick && e.target.value) { draft.machine = e.target.value; machineManual = false; renderLedger(); }
   if (e.target.id !== 'lg-file' || !e.target.files[0]) return;
   e.target.files[0].text().then(text => {
     const rows = parseCSV(text.replace(/^\ufeff/, '')).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]));
@@ -1074,7 +1078,9 @@ document.addEventListener('click', e => {
     const keep = { date: draft.date, store: draft.store, invest: draft.invest, memo: draft.memo };
     draft = { ...newDraft(d.lgkind), ...keep }; renderLedger(); return;
   }
-  if (d.lgstore) { if (draft.store === d.lgstore) return; draft.store = d.lgstore; renderLedger(); return; }
+  if (d.lgstore) { storeOther = false; draft.store = d.lgstore; renderLedger(); return; }
+  if (d.lgother) { storeOther = true; if (storeChoices().includes(draft.store)) draft.store = ''; renderLedger(); document.querySelector('[data-lg="store"]')?.focus(); return; }
+  if (d.lgmanual) { machineManual = true; renderLedger(); document.querySelector('[data-lg="machine"]')?.focus(); return; }
   if (d.lgplend) { if (draft.plend === d.lgplend) return; draft.plend = L.plend = d.lgplend; lgSave(); renderLedger(); return; }
   if (d.lgunit) { if (L.unit === d.lgunit) return; L.unit = d.lgunit; draft.back = ''; lgSave(); renderLedger(); return; }
   if (d.lgsave) {
