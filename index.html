@@ -90,6 +90,12 @@
   .mnav button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 16px; }
   .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
   .btn.del { color: var(--bad); }
+  details.stat { border-bottom: 1px solid var(--line); }
+  details.stat summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 2px; font-weight: 400; font-size: 14px; list-style: none; }
+  details.stat summary::-webkit-details-marker { display: none; }
+  details.stat summary .sn small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
+  details.stat summary b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  details.stat table { margin: 0 0 8px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -695,10 +701,42 @@ function setMode(mode) {
   lgSave(); window.scrollTo(0, 0);
 }
 
+// 機種・店ごとの成績。機種はスロットとパチンコで同名があっても別に数える
 function group(list, k) {
   const g = {};
-  for (const e of list) { const name = e[k] || '（未入力）'; (g[name] ||= { n: 0, sum: 0 }); g[name].n++; g[name].sum += net(e); }
-  return Object.entries(g).sort((a, b) => a[1].sum - b[1].sum);
+  for (const e of list) {
+    const name = (e[k] || '（未入力）') + (k === 'machine' && kindOf(e) === 'pachi' ? '\u0000p' : '');
+    const s = g[name] ||= { n: 0, win: 0, sum: 0, inv: 0, back: 0, best: -Infinity, worst: Infinity, evN: 0, ev: 0 };
+    const v = net(e);
+    s.n++; s.sum += v; s.inv += e.invest; s.back += e.back; if (v > 0) s.win++;
+    s.best = Math.max(s.best, v); s.worst = Math.min(s.worst, v);
+    if (e.ev != null) { s.evN++; s.ev += e.ev; }
+  }
+  const by = { sum: (a, b) => a[1].sum - b[1].sum, sumd: (a, b) => b[1].sum - a[1].sum, n: (a, b) => b[1].n - a[1].n || a[1].sum - b[1].sum,
+    rate: (a, b) => b[1].win / b[1].n - a[1].win / a[1].n || b[1].n - a[1].n };
+  return Object.entries(g).sort(by[L.statSort] || by.sum);
+}
+const STAT_PERIODS = [{ id: 'month', label: '今月' }, { id: 'year', label: '今年' }, { id: 'all', label: '全期間' }];
+const STAT_SORTS = [{ id: 'sum', label: '負け順' }, { id: 'sumd', label: '勝ち順' }, { id: 'n', label: '回数順' }, { id: 'rate', label: '勝率順' }];
+function statHtml(list, k) {
+  const rows = group(list, k);
+  if (!rows.length) return '<p class="note">この期間の記録はありません</p>';
+  return rows.map(([name, s]) => {
+    const [nm, p] = name.split('\u0000');
+    const avg = s.sum / s.n, rate = Math.round(s.win / s.n * 100);
+    return `<details class="stat" data-k="${k}:${esc(nm)}:${p || ''}"><summary><span class="sn">${p ? '<span class="note">パチ</span> ' : ''}${esc(nm)}
+        <small>${s.n}回　勝率${rate}%　平均${yen(avg)}</small></span><b class="${cls(s.sum)}">${yen(s.sum)}</b></summary>
+      <table>
+        <tr><td>勝ち／負け</td><td>${s.win}勝 ${s.n - s.win}敗</td></tr>
+        <tr><td>投資の合計</td><td>¥${s.inv.toLocaleString()}</td></tr>
+        <tr><td>回収の合計</td><td>¥${s.back.toLocaleString()}</td></tr>
+        <tr><td>回収率</td><td>${s.inv ? Math.round(s.back / s.inv * 100) + '%' : '-'}</td></tr>
+        <tr><td>1回の平均</td><td class="${cls(avg)}">${yen(avg)}</td></tr>
+        <tr><td>一番勝った回</td><td class="${cls(s.best)}">${yen(s.best)}</td></tr>
+        <tr><td>一番負けた回</td><td class="${cls(s.worst)}">${yen(s.worst)}</td></tr>
+        ${s.evN ? `<tr><td>期待値の合計（${s.evN}回分）</td><td class="${cls(s.ev)}">${yen(s.ev)}</td></tr>` : ''}
+      </table></details>`;
+  }).join('');
 }
 
 function renderLedger() {
@@ -759,9 +797,15 @@ function renderLedger() {
     <p class="note">期待値プラスの台だけ打てば、回数が増えるほど「期待値の合計」に近づきます。差が大きいのは運のブレ。</p>
   </div>`;
 
-  const tbl = (title, rows) => rows.length ? `<p class="gt">${title}</p><table>${rows.slice(0, 8).map(([n, g]) =>
-    `<tr><td>${esc(n)} <span class="note">${g.n}回</span></td><td class="${cls(g.sum)}">${yen(g.sum)}</td></tr>`).join('')}</table>` : '';
-  if (inYr.length) h += `<div class="card"><details><summary>機種別・店別（今年・負けが多い順）</summary>${tbl('機種別', group(inYr, 'machine'))}${tbl('店別', group(inYr, 'store'))}</details></div>`;
+  if (E.length) {
+    const per = L.statPeriod || 'year', pl = per === 'month' ? inMon : per === 'year' ? inYr : E;
+    const seg = (attr, list, cur) => `<div class="seg" style="margin-bottom:8px">${list.map(x => `<button data-${attr}="${x.id}" class="${cur === x.id ? 'on' : ''}">${x.label}</button>`).join('')}</div>`;
+    h += `<div class="card"><p class="lg-title">機種別の成績</p>
+      ${seg('lgper', STAT_PERIODS, per)}${seg('lgsort', STAT_SORTS, L.statSort || 'sum')}
+      ${statHtml(pl, 'machine')}
+      <p class="note">機種を押すと、投資・回収の合計や回収率が見られます</p>
+      <details data-k="stores" style="margin-top:8px"><summary>店別の成績</summary>${statHtml(pl, 'store')}</details></div>`;
+  }
 
   const inView = E.filter(e => e.date.startsWith(view));
   h += `<div class="card"><div class="mnav"><button data-lgmon="-1">‹</button>
@@ -772,7 +816,7 @@ function renderLedger() {
       <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('') || '<p class="note">この月の記録はありません</p>'}
     <p class="note">記録を押すと直せます</p></div>`;
 
-  h += `<div class="card"><details><summary>上限・換金率・バックアップ</summary>
+  h += `<div class="card"><details data-k="settings"><summary>上限・換金率・バックアップ</summary>
     <div class="grid2" style="margin-top:8px">
       <div class="field"><label>1か月の負けの上限（円）</label><input type="number" inputmode="numeric" data-lglim="monthLimit" value="${L.monthLimit}"></div>
       <div class="field"><label>1日の投資の上限（円）</label><input type="number" inputmode="numeric" data-lglim="dayLimit" value="${L.dayLimit}"></div>
@@ -784,9 +828,10 @@ function renderLedger() {
     <p class="note">記録はこのスマホのブラウザの中だけに保存されます。ときどき書き出しておくと安心です。</p>
     <p class="note" id="lg-msg"></p></details></div>`;
 
-  const open = [...document.querySelectorAll('#ledger details')].map(x => x.open);
+  // 開いていた折りたたみは、並びが変わっても同じものを開いたままにする
+  const open = new Set([...document.querySelectorAll('#ledger details')].filter(x => x.open).map(x => x.dataset.k));
   document.getElementById('ledger').innerHTML = h;
-  document.querySelectorAll('#ledger details').forEach((x, i) => x.open = !!open[i]);
+  document.querySelectorAll('#ledger details').forEach(x => x.open = open.has(x.dataset.k));
   updatePrev();
 }
 
@@ -851,6 +896,7 @@ document.addEventListener('click', e => {
     draft.invest = Math.max(0, (lgNum(draft.invest) || 0) + Number(d.lgstep));
     document.querySelector('[data-lg="invest"]').value = draft.invest; updatePrev(); return;
   }
+  if (d.lgper || d.lgsort) { if (d.lgper) L.statPeriod = d.lgper; else L.statSort = d.lgsort; lgSave(); renderLedger(); return; }
   if (d.lgkind) {
     if (draft.kind === d.lgkind) return;
     L.kind = d.lgkind; lgSave();
