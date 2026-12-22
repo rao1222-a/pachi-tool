@@ -661,6 +661,11 @@ const kindOf = e => e.kind || 'slot';
 const pachiList = store => { const ls = window.PACHI_LISTS || []; return ls.find(l => store && (l.store.includes(store) || store.includes(l.store.slice(0, 4)))) || ls[0]; };
 const lgSave = () => { try { localStorage.setItem(LG_KEY, JSON.stringify(L)); } catch (e) {} };
 const STORES = ['ジャンボマックス888鳥取', 'UFO叶'];
+function storeChoices() {
+  const cnt = {};
+  for (const e of L.entries) if (e.store && !STORES.includes(e.store)) cnt[e.store] = (cnt[e.store] || 0) + 1;
+  return [...STORES, ...Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])].slice(0, 6);
+}
 
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const lgNum = v => { const n = parseFloat(String(v ?? '').normalize('NFKC').replace(/[,円¥\s]/g, '')); return isNaN(n) ? null : n; };
@@ -764,10 +769,10 @@ function renderLedger() {
     <p class="lg-title">${editId ? '記録を直す' : '今日の記録'}</p>
     <div class="seg" style="margin-bottom:10px"><button data-lgkind="slot" class="${isP ? '' : 'on'}">スロット</button><button data-lgkind="pachi" class="${isP ? 'on' : ''}">パチンコ</button></div>
     ${isP ? `<div class="seg" style="margin-bottom:10px">${PLEND.map(p => `<button data-lgplend="${p.id}" class="${d.plend === p.id ? 'on' : ''}">${p.label}</button>`).join('')}</div>` : ''}
-    <div class="grid2">
-      <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
-      <div class="field"><label>店</label><input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}"></div>
-    </div>
+    <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
+    <div class="field"><label>店</label>
+      <div class="seg" style="margin-bottom:6px">${storeChoices().map(s => `<button data-lgstore="${esc(s)}" class="${d.store === s ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
+      <input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}" placeholder="ほかの店は入力"></div>
     <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${isP ? '例：海物語' : ''}" value="${esc(d.machine)}">${isP && pl?.rates[d.plend] ? `
       <select data-lgpick="1" style="margin-top:6px"><option value="">${esc(pl.store)}の${d.plend === 'p1' ? '1円' : '4円'}パチンコから選ぶ（${pl.rates[d.plend].length}機種）</option>${pl.rates[d.plend].map(([n, u]) => `<option value="${esc(n)}">${esc(n)}（${u}台）</option>`).join('')}</select>` : ''}</div>
     ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...(isP ? (pl?.rates[d.plend] || []).map(x => x[0]) : Object.values(state.cfg).map(m => m.name))])}
@@ -879,7 +884,8 @@ const sortEntries = () => L.entries.sort((a, b) => b.date.localeCompare(a.date) 
 
 document.getElementById('ledger').addEventListener('input', e => {
   const t = e.target, d = t.dataset;
-  if (d.lg) { draft[d.lg] = t.value; updatePrev(); }
+  if (d.lg) { draft[d.lg] = t.value; updatePrev();
+    if (d.lg === 'store') document.querySelectorAll('[data-lgstore]').forEach(b => b.classList.toggle('on', b.dataset.lgstore === t.value)); }
   else if (d.lgprate) { const n = lgNum(t.value); if (!(n > 0)) return; L.prate[d.lgprate] = n; lgSave(); updatePrev(); }
   else if (d.lglim) { const n = lgNum(t.value); if (n == null || n < 0) return; L[d.lglim] = n; lgSave(); }
 });
@@ -917,6 +923,7 @@ document.addEventListener('click', e => {
     const keep = { date: draft.date, store: draft.store, invest: draft.invest, memo: draft.memo };
     draft = { ...newDraft(d.lgkind), ...keep }; renderLedger(); return;
   }
+  if (d.lgstore) { if (draft.store === d.lgstore) return; draft.store = d.lgstore; renderLedger(); return; }
   if (d.lgplend) { if (draft.plend === d.lgplend) return; draft.plend = L.plend = d.lgplend; lgSave(); renderLedger(); return; }
   if (d.lgunit) { if (L.unit === d.lgunit) return; L.unit = d.lgunit; draft.back = ''; lgSave(); renderLedger(); return; }
   if (d.lgsave) {
