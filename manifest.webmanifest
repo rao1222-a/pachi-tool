@@ -1,6 +1,6 @@
 {
-  "name": "期待値チェッカー",
-  "short_name": "期待値",
+  "name": "パチスロ収支表",
+  "short_name": "収支表",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#111418",

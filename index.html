@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111418">
-<title>期待値チェッカー</title>
+<title>パチスロ収支表</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -99,7 +99,7 @@
 </style>
 </head>
 <body>
-<div class="modes"><button data-mode="ev">期待値チェック</button><button data-mode="lg">収支</button></div>
+<div class="modes"><button data-mode="lg">収支</button><button data-mode="ev">期待値チェック</button></div>
 <div class="tabs" id="tabs"></div>
 <div class="card" id="finder" hidden>
   <input type="search" id="q" placeholder="機種名で検索（例：カバネリ）" autocomplete="off">
@@ -655,7 +655,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 const LG_KEY = 'pachi-ledger-v1';
 let L = null;
 try { L = JSON.parse(localStorage.getItem(LG_KEY)); } catch (e) {}
-L = { mode: 'ev', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', kind: 'slot', plend: 'p4', prate: { p4: 4, p1: 1 }, ...(L || {}) };
+L = { mode: 'lg', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', kind: 'slot', plend: 'p4', prate: { p4: 4, p1: 1 }, ...(L || {}) };
 // パチンコの貸し玉（4円／1円）と、換金の1玉あたりの円（初期値は等価）
 const PLEND = [{ id: 'p4', label: '4円パチンコ', yen: 4 }, { id: 'p2', label: '2円パチンコ', yen: 2 }, { id: 'p1', label: '1円パチンコ', yen: 1 }, { id: 'p0.2', label: '0.2円パチンコ', yen: 0.2 }];
 // 後から足した貸し玉の換金率は等価で補う
@@ -728,20 +728,22 @@ function currentEv() {
 }
 
 let unitBefore = null, draft = null, editId = null, confirmDel = false, view = today().slice(0, 7);
-function newDraft(kind = L.kind) {
+// fromEv：期待値チェックから来たときだけ、見ていた機種と期待値を入れる
+function newDraft(kind = L.kind, fromEv = false) {
   const lastP = L.entries.find(e => kindOf(e) === 'pachi');
   const base = { date: today(), store: L.entries[0]?.store || STORES[0], invest: '', back: '', memo: '', kind, plend: lastP?.plend || L.plend };
   // パチンコは期待値チェックの対象外なので、前回打った機種を入れておく
-  return kind === 'pachi' ? { ...base, machine: lastP?.machine || '', ev: '' } : { ...base, machine: state.cfg[state.tab]?.name || '', ev: currentEv() };
+  return kind === 'pachi' ? { ...base, machine: lastP?.machine || '', ev: '' } : { ...base, machine: fromEv ? state.cfg[state.tab]?.name || '' : '', ev: fromEv ? currentEv() : '' };
 }
 
 function setMode(mode) {
+  const fromEv = L.mode === 'ev' && mode === 'lg' && booted;
   L.mode = mode;
   document.body.classList.toggle('lg', mode === 'lg');
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
   if (mode === 'lg') {
     // 書きかけでなければ、今見ていた機種と期待値を入れ直す
-    if (!editId && (!draft || (draft.invest === '' && draft.back === ''))) draft = newDraft();
+    if (!editId && (!draft || (draft.invest === '' && draft.back === ''))) draft = newDraft(fromEv ? 'slot' : L.kind, fromEv);
     renderLedger();
   }
   lgSave(); window.scrollTo(0, 0);
@@ -1012,7 +1014,10 @@ document.addEventListener('click', e => {
   if (d.lgimport) document.getElementById('lg-file').click();
 });
 
-setMode(L.mode);
+// 収支表がメイン。開いたときは毎回「収支」から始める
+let booted = false;
+setMode('lg');
+booted = true;
 </script>
 </body>
 </html>
