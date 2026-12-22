@@ -1,6 +1,6 @@
 // オフライン（ホール内の電波が弱い場所）でも開けるようにキャッシュする
-const CACHE = 'pachi-ev-v13'; // データの形を変えたら必ず上げる
-const FILES = ['./', 'index.html', 'machines.js', 'pachinko.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'pachi-ev-v15'; // データの形を変えたら必ず上げる
+const FILES = ['./', 'index.html', 'machines.js', 'halls.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

@@ -110,7 +110,7 @@
 
 <!-- 追加機種のデータ（tools/convert.js で調査結果から生成） -->
 <script src="machines.js"></script>
-<script src="pachinko.js"></script>
+<script src="halls.js"></script>
 <script>
 // 北斗転生2 表示あべし別の天井期待値（設定1）。出典: スロッターの道具箱
 // [あべし, 等価, 5.6枚持ちメダル, 5.6枚現金, 前兆抜け後なら1]
@@ -656,9 +656,13 @@ let L = null;
 try { L = JSON.parse(localStorage.getItem(LG_KEY)); } catch (e) {}
 L = { mode: 'ev', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', kind: 'slot', plend: 'p4', prate: { p4: 4, p1: 1 }, ...(L || {}) };
 // パチンコの貸し玉（4円／1円）と、換金の1玉あたりの円（初期値は等価）
-const PLEND = [{ id: 'p4', label: '4円パチンコ' }, { id: 'p1', label: '1円パチンコ' }];
+const PLEND = [{ id: 'p4', label: '4円パチンコ', yen: 4 }, { id: 'p2', label: '2円パチンコ', yen: 2 }, { id: 'p1', label: '1円パチンコ', yen: 1 }, { id: 'p0.2', label: '0.2円パチンコ', yen: 0.2 }];
+// 後から足した貸し玉の換金率は等価で補う
+PLEND.forEach(p => { if (!(L.prate[p.id] > 0)) L.prate[p.id] = p.yen; });
+const plendLabel = id => (PLEND.find(p => p.id === id) || PLEND[0]).label;
 const kindOf = e => e.kind || 'slot';
-const pachiList = store => { const ls = window.PACHI_LISTS || []; return ls.find(l => store && (l.store.includes(store) || store.includes(l.store.slice(0, 4)))) || ls[0]; };
+// 店の設置機種（halls.js）。店名が一致する店だけ候補に出す
+const hallOf = store => (window.HALLS || []).find(l => l.store === store);
 const lgSave = () => { try { localStorage.setItem(LG_KEY, JSON.stringify(L)); } catch (e) {} };
 const STORES = ['ジャンボマックス888鳥取', 'UFO叶', 'UFO安長', 'マルハン湖山店', 'グランワールドカップ駅南店', 'グランワールドカップ秋里店'];
 function storeChoices() {
@@ -763,19 +767,24 @@ function renderLedger() {
   const withEv = inYr.filter(e => e.ev != null), plusEv = withEv.filter(e => e.ev >= 0), noEv = inYr.filter(e => e.ev == null || e.ev < 0);
   const d = draft || (draft = newDraft());
   const opts = (id, list) => `<datalist id="${id}">${[...new Set(list)].filter(Boolean).map(s => `<option value="${esc(s)}">`).join('')}</datalist>`;
-  const isMai = L.unit === 'mai', isP = d.kind === 'pachi', tama = isP ? '玉' : '枚', pl = isP ? pachiList(d.store) : null;
+  const isMai = L.unit === 'mai', isP = d.kind === 'pachi', tama = isP ? '玉' : '枚', hall = hallOf(d.store);
+  // その店にない貸し玉が選ばれていたら、店にある一番高いレートに合わせる
+  if (isP && hall && !hall.rates[d.plend]) d.plend = PLEND.find(p => hall.rates[p.id])?.id || d.plend;
+  // 機種を選ぶリスト：パチンコは選んだ貸し玉のもの、スロットは店のスロット全レート
+  const pickRates = !hall ? [] : isP ? (hall.rates[d.plend] ? [d.plend] : []) : Object.keys(hall.rates).filter(r => r.startsWith('s'));
+  const rateLabel = r => hall.labels[r] || r;
 
   let h = `<div class="card">
     <p class="lg-title">${editId ? '記録を直す' : '今日の記録'}</p>
     <div class="seg" style="margin-bottom:10px"><button data-lgkind="slot" class="${isP ? '' : 'on'}">スロット</button><button data-lgkind="pachi" class="${isP ? 'on' : ''}">パチンコ</button></div>
-    ${isP ? `<div class="seg" style="margin-bottom:10px">${PLEND.map(p => `<button data-lgplend="${p.id}" class="${d.plend === p.id ? 'on' : ''}">${p.label}</button>`).join('')}</div>` : ''}
+    ${isP ? `<div class="seg" style="margin-bottom:10px">${PLEND.filter(p => !hall || hall.rates[p.id] || d.plend === p.id).map(p => `<button data-lgplend="${p.id}" class="${d.plend === p.id ? 'on' : ''}">${p.label}</button>`).join('')}</div>` : ''}
     <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
     <div class="field"><label>店</label>
       <div class="seg" style="margin-bottom:6px">${storeChoices().map(s => `<button data-lgstore="${esc(s)}" class="${d.store === s ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
       <input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}" placeholder="ほかの店は入力"></div>
-    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${isP ? '例：海物語' : ''}" value="${esc(d.machine)}">${isP && pl?.rates[d.plend] ? `
-      <select data-lgpick="1" style="margin-top:6px"><option value="">${esc(pl.store)}の${d.plend === 'p1' ? '1円' : '4円'}パチンコから選ぶ（${pl.rates[d.plend].length}機種）</option>${pl.rates[d.plend].map(([n, u]) => `<option value="${esc(n)}">${esc(n)}（${u}台）</option>`).join('')}</select>` : ''}</div>
-    ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...(isP ? (pl?.rates[d.plend] || []).map(x => x[0]) : Object.values(state.cfg).map(m => m.name))])}
+    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${isP ? '例：海物語' : ''}" value="${esc(d.machine)}">${pickRates.length ? `
+      <select data-lgpick="1" style="margin-top:6px"><option value="">${esc(hall.store)}の${isP ? rateLabel(d.plend) : 'スロット'}から選ぶ（${pickRates.reduce((s, r) => s + hall.rates[r].length, 0)}機種）</option>${pickRates.map(r => `<optgroup label="${esc(rateLabel(r))}">${hall.rates[r].map(([n, u]) => `<option value="${esc(n)}">${esc(n)}（${u}台）</option>`).join('')}</optgroup>`).join('')}</select>` : ''}</div>
+    ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...pickRates.flatMap(r => hall.rates[r].map(x => x[0])), ...(isP ? [] : Object.values(state.cfg).map(m => m.name))])}
     <div class="field"><label>投資（円）</label><input type="number" inputmode="numeric" data-lg="invest" value="${d.invest}" placeholder="0">
       <div class="step">${[-1000, 1000, 5000, 10000].map(x => `<button data-lgstep="${x}">${x > 0 ? '+' : ''}${x.toLocaleString()}</button>`).join('')}</div></div>
     <div class="field"><label>回収</label>
@@ -866,7 +875,7 @@ function msg(s) { const el = document.getElementById('lg-msg'); if (el) el.textC
 function toCSV() {
   const q = s => /[",\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : String(s);
   const rows = [['日付', '店', '機種', '投資', '回収', '収支', '期待値', 'メモ', '種別'],
-    ...[...L.entries].reverse().map(e => [e.date, e.store, e.machine, e.invest, e.back, net(e), e.ev ?? '', e.memo, kindOf(e) === 'pachi' ? (e.plend === 'p1' ? '1円パチンコ' : '4円パチンコ') : 'スロット'])];
+    ...[...L.entries].reverse().map(e => [e.date, e.store, e.machine, e.invest, e.back, net(e), e.ev ?? '', e.memo, kindOf(e) === 'pachi' ? plendLabel(e.plend) : 'スロット'])];
   return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
 }
 function parseCSV(t) {
@@ -890,7 +899,7 @@ document.getElementById('ledger').addEventListener('input', e => {
   else if (d.lglim) { const n = lgNum(t.value); if (n == null || n < 0) return; L[d.lglim] = n; lgSave(); }
 });
 document.getElementById('ledger').addEventListener('change', e => {
-  if (e.target.dataset.lglim || e.target.dataset.lgprate) renderLedger();
+  if (e.target.dataset.lglim || e.target.dataset.lgprate || e.target.dataset.lg === 'store') renderLedger();
   if (e.target.dataset.lgpick && e.target.value) { draft.machine = e.target.value; document.querySelector('[data-lg="machine"]').value = e.target.value; e.target.value = ''; }
   if (e.target.id !== 'lg-file' || !e.target.files[0]) return;
   e.target.files[0].text().then(text => {
@@ -899,7 +908,7 @@ document.getElementById('ledger').addEventListener('change', e => {
     let add = 0;
     rows.forEach((r, i) => {
       const x = { id: Date.now().toString(36) + i, date: r[0], store: r[1] || '', machine: r[2] || '', invest: lgNum(r[3]) || 0, back: lgNum(r[4]) || 0,
-        ev: lgNum(r[6]), memo: r[7] || '', ...(/パチンコ/.test(r[8] || '') ? { kind: 'pachi', plend: /1円/.test(r[8]) ? 'p1' : 'p4' } : {}) };
+        ev: lgNum(r[6]), memo: r[7] || '', ...(/パチンコ/.test(r[8] || '') ? { kind: 'pachi', plend: (PLEND.find(p => p.label === r[8]) || PLEND[0]).id } : {}) };
       const k = [x.date, x.machine, x.invest, x.back].join('|');
       if (!seen.has(k)) { seen.add(k); L.entries.push(x); add++; }
     });
