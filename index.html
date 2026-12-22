@@ -122,6 +122,7 @@
   #ledger .ent { padding: 8px 2px; }
   .mini-btn { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: #222831; color: var(--text); font-size: 12px; }
   #ledger .mnav { margin-bottom: 4px; } #ledger .mnav button { padding: 6px 12px; }
+  .demo-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(241,196,15,.12); color: var(--warn); font-size: 13px; }
   .cal-d { min-height: 40px; padding: 3px 0; }
   details.stat { border-bottom: 1px solid var(--line); }
   details.stat summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 2px; font-weight: 400; font-size: 14px; list-style: none; }
@@ -853,6 +854,7 @@ function renderLedger() {
     `<button data-lgtab="${id}" class="${tab === id ? 'on' : ''}">${lb}</button>`).join('')}</div>
   <div class="card sumbar">
     <div class="sum1"><span class="note">今月</span><b class="${cls(monT)}">${yen(monT)}</b><span class="note">${inMon.length}回 ${wins}勝${inMon.length - wins}敗</span></div>
+    ${E.some(e => e.demo) ? `<div class="demo-bar">サンプルを表示中（${E.filter(e => e.demo).length}件）<button class="mini-btn" data-lgdemo="del">サンプルを消す</button></div>` : ''}
   </div>`;
 
   if (tab === 'rec') {
@@ -915,6 +917,7 @@ function renderLedger() {
       <p class="note">日付を押すとその日だけ。記録を押すと直せます</p></div>`;
   }
 
+  if (tab === 'stat' && !E.length) h += `<div class="card"><p class="note" style="margin-top:0">まだ記録がありません。どんな画面になるか見るなら、今月分のサンプルを入れられます（あとで消せます）。</p><button class="btn pri" data-lgdemo="add">サンプルを入れてみる</button></div>`;
   if (tab === 'stat') {
     const evSum = withEv.reduce((s, e) => s + e.ev, 0);
     h += `<div class="card"><div class="sum1"><b style="font-size:15px">${yr}年</b><b class="${cls(yrT)}" style="font-size:20px">${yen(yrT)}</b><span class="note">${inYr.length}回</span></div>
@@ -937,6 +940,7 @@ function renderLedger() {
     h += `<div class="card"><details data-k="settings"><summary>換金率・バックアップ</summary>
       <div class="grid2" style="margin-top:8px">${PLEND.map(p => `<div class="field"><label>${p.label} 換金1玉＝円</label><input type="number" inputmode="decimal" step="0.01" data-lgprate="${p.id}" value="${L.prate[p.id]}"></div>`).join('')}</div>
       <p class="note" style="margin-top:0">等価なら貸しと同じ円。28玉交換なら 100÷28＝3.57 など</p>
+      <div class="grid2"><button class="btn" data-lgdemo="add">サンプルを入れる</button><button class="btn" data-lgdemo="del">サンプルを消す</button></div>
       <div class="grid2"><button class="btn" data-lgcsv="1">CSVで書き出す</button><button class="btn" data-lgimport="1">CSVを読み込む</button></div><input type="file" id="lg-file" accept=".csv,text/csv" hidden>
       <p class="note">記録はこのスマホのブラウザの中だけに保存されます。ときどき書き出しておくと安心です。</p>
       <p class="note" id="lg-msg"></p></details></div>`;
@@ -949,6 +953,31 @@ function renderLedger() {
   updatePrev();
 }
 
+// お試し用のサンプル（demo: true）。今月の1日〜今日にランダムで入れる。本物の記録とは別に消せる
+function makeDemo() {
+  const t = today(), y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7)), last = Number(t.slice(8));
+  const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
+  const out = [], days = new Set();
+  while (days.size < Math.min(12, last)) days.add(1 + rnd(last));
+  let i = 0;
+  for (const dd of [...days].sort((a, b) => a - b)) {
+    const date = `${y}-${String(m).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+    for (let k = 0, n = 1 + (Math.random() < 0.3); k < n; k++) {
+      const hall = pick(window.HALLS || []), isP = Math.random() < 0.35;
+      const rates = Object.keys(hall?.rates || {}).filter(r => isP ? r === 'p4' || r === 'p1' : r === 's20');
+      const r = rates.length ? pick(rates) : null, list = r ? hall.rates[r].slice(0, 15) : [];
+      const machine = list.length ? pick(list)[0] : isP ? '海物語' : 'カバネリ海門';
+      const invest = (r === 'p1' ? 1 + rnd(8) : 3 + rnd(35)) * 1000;
+      const win = Math.random() < 0.4;
+      const back = win ? Math.round(invest * (1.2 + Math.random() * 2.5) / 100) * 100 : Math.random() < 0.5 ? 0 : Math.round(invest * Math.random() * 0.8 / 100) * 100;
+      const e = { id: 'demo' + Date.now().toString(36) + (i++), date, store: hall?.store || STORES[0], machine, invest, back, ev: null, memo: 'サンプル', demo: true };
+      if (isP) { e.kind = 'pachi'; e.plend = r || 'p4'; const b = borderFor(machine, e.plend); if (b) e.spin = Math.round((b.per1000 + (Math.random() * 5 - 3) * (e.plend === 'p1' ? 4 : 1)) * 10) / 10; }
+      else if (Math.random() < 0.5) e.ev = Math.round((Math.random() * 4000 - 1500) / 100) * 100;
+      out.push(e);
+    }
+  }
+  return out;
+}
 function backYen(d) { const b = lgNum(d.back) || 0; return Math.round(L.unit === 'mai' ? b * coinYen() : b); }
 function updatePrev() {
   const el = document.getElementById('lg-prev'); if (!el) return;
@@ -962,7 +991,7 @@ function msg(s) { const el = document.getElementById('lg-msg'); if (el) el.textC
 function toCSV() {
   const q = s => /[",\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : String(s);
   const rows = [['日付', '店', '機種', '投資', '回収', '収支', '期待値', 'メモ', '種別'],
-    ...[...L.entries].reverse().map(e => [e.date, e.store, e.machine, e.invest, e.back, net(e), e.ev ?? '', e.memo, kindOf(e) === 'pachi' ? plendLabel(e.plend) : 'スロット'])];
+    ...[...L.entries].filter(e => !e.demo).reverse().map(e => [e.date, e.store, e.machine, e.invest, e.back, net(e), e.ev ?? '', e.memo, kindOf(e) === 'pachi' ? plendLabel(e.plend) : 'スロット'])];
   return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
 }
 function parseCSV(t) {
@@ -1063,6 +1092,10 @@ document.addEventListener('click', e => {
     msg(`${L.entries.length}件を書き出しました`); return;
   }
   if (d.lgimport) document.getElementById('lg-file').click();
+  if (d.lgdemo) {
+    if (d.lgdemo === 'add') L.entries.push(...makeDemo()); else L.entries = L.entries.filter(e => !e.demo);
+    sortEntries(); lgSave(); renderLedger(); return;
+  }
 });
 
 // 収支表がメイン。開いたときは毎回「収支」から始める
