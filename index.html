@@ -647,14 +647,17 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 const LG_KEY = 'pachi-ledger-v1';
 let L = null;
 try { L = JSON.parse(localStorage.getItem(LG_KEY)); } catch (e) {}
-L = { mode: 'ev', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', ...(L || {}) };
+L = { mode: 'ev', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', kind: 'slot', plend: 'p4', prate: { p4: 4, p1: 1 }, ...(L || {}) };
+// パチンコの貸し玉（4円／1円）と、換金の1玉あたりの円（初期値は等価）
+const PLEND = [{ id: 'p4', label: '4円パチンコ' }, { id: 'p1', label: '1円パチンコ' }];
+const kindOf = e => e.kind || 'slot';
 const lgSave = () => { try { localStorage.setItem(LG_KEY, JSON.stringify(L)); } catch (e) {} };
 const STORES = ['ジャンボマックス888鳥取', 'UFO叶'];
 
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const lgNum = v => { const n = parseFloat(String(v ?? '').normalize('NFKC').replace(/[,円¥\s]/g, '')); return isNaN(n) ? null : n; };
 // 換金の1枚あたりの円（等価なら貸しと同じ、5.6枚交換なら1000/56円）
-const coinYen = () => state.rate === 'eq' ? 1000 / state.lend : 1000 / 56;
+const coinYen = () => draft?.kind === 'pachi' ? L.prate[draft.plend] : state.rate === 'eq' ? 1000 / state.lend : 1000 / 56;
 const net = e => e.back - e.invest;
 const total = a => a.reduce((s, e) => s + net(e), 0);
 const cls = n => n > 0 ? 'plus' : n < 0 ? 'minus' : '';
@@ -673,8 +676,11 @@ function currentEv() {
 }
 
 let unitBefore = null, draft = null, editId = null, confirmDel = false, view = today().slice(0, 7);
-function newDraft() {
-  return { date: today(), store: L.entries[0]?.store || STORES[0], machine: state.cfg[state.tab]?.name || '', invest: '', back: '', ev: currentEv(), memo: '' };
+function newDraft(kind = L.kind) {
+  const lastP = L.entries.find(e => kindOf(e) === 'pachi');
+  const base = { date: today(), store: L.entries[0]?.store || STORES[0], invest: '', back: '', memo: '', kind, plend: lastP?.plend || L.plend };
+  // パチンコは期待値チェックの対象外なので、前回打った機種を入れておく
+  return kind === 'pachi' ? { ...base, machine: lastP?.machine || '', ev: '' } : { ...base, machine: state.cfg[state.tab]?.name || '', ev: currentEv() };
 }
 
 function setMode(mode) {
@@ -705,26 +711,28 @@ function renderLedger() {
   const withEv = inYr.filter(e => e.ev != null), plusEv = withEv.filter(e => e.ev >= 0), noEv = inYr.filter(e => e.ev == null || e.ev < 0);
   const d = draft || (draft = newDraft());
   const opts = (id, list) => `<datalist id="${id}">${[...new Set(list)].filter(Boolean).map(s => `<option value="${esc(s)}">`).join('')}</datalist>`;
-  const isMai = L.unit === 'mai';
+  const isMai = L.unit === 'mai', isP = d.kind === 'pachi', tama = isP ? '玉' : '枚';
 
   let h = `<div class="card">
     <p class="lg-title">${editId ? '記録を直す' : '今日の記録'}</p>
+    <div class="seg" style="margin-bottom:10px"><button data-lgkind="slot" class="${isP ? '' : 'on'}">スロット</button><button data-lgkind="pachi" class="${isP ? 'on' : ''}">パチンコ</button></div>
+    ${isP ? `<div class="seg" style="margin-bottom:10px">${PLEND.map(p => `<button data-lgplend="${p.id}" class="${d.plend === p.id ? 'on' : ''}">${p.label}</button>`).join('')}</div>` : ''}
     <div class="grid2">
       <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
       <div class="field"><label>店</label><input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}"></div>
     </div>
-    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" value="${esc(d.machine)}"></div>
-    ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...Object.values(state.cfg).map(m => m.name)])}
+    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${isP ? '例：eフィーバー〇〇' : ''}" value="${esc(d.machine)}"></div>
+    ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...(isP ? [] : Object.values(state.cfg).map(m => m.name))])}
     <div class="field"><label>投資（円）</label><input type="number" inputmode="numeric" data-lg="invest" value="${d.invest}" placeholder="0">
       <div class="step">${[-1000, 1000, 5000, 10000].map(x => `<button data-lgstep="${x}">${x > 0 ? '+' : ''}${x.toLocaleString()}</button>`).join('')}</div></div>
     <div class="field"><label>回収</label>
       <div class="seg" style="margin-bottom:6px">
-        <button data-lgunit="mai" class="${isMai ? 'on' : ''}">枚数で入れる</button><button data-lgunit="yen" class="${isMai ? '' : 'on'}">円で入れる</button></div>
+        <button data-lgunit="mai" class="${isMai ? 'on' : ''}">${tama}数で入れる</button><button data-lgunit="yen" class="${isMai ? '' : 'on'}">円で入れる</button></div>
       <input type="number" inputmode="numeric" data-lg="back" value="${d.back}" placeholder="0">
-      <p class="note" style="margin:4px 0 0">${isMai ? `1枚=${coinYen().toFixed(2)}円で換算（${hallLabel()}。変えるときは期待値チェックの「ホール」）` : '換金した金額（貯玉にした分も円にして入れる）'}</p></div>
-    <div class="field"><label>打ち始めの期待値（円・分からなければ空欄）</label>
+      <p class="note" style="margin:4px 0 0">${isMai ? (isP ? `1玉=${coinYen()}円で換算（変えるときは下の「上限・換金率・バックアップ」）` : `1枚=${coinYen().toFixed(2)}円で換算（${hallLabel()}。変えるときは期待値チェックの「ホール」）`) : '換金した金額（貯玉にした分も円にして入れる）'}</p></div>
+    <div class="field"><label>${isP ? '期待値（円・ボーダー計算などで分かるときだけ）' : '打ち始めの期待値（円・分からなければ空欄）'}</label>
       <input type="number" inputmode="numeric" data-lg="ev" value="${d.ev}" placeholder="空欄＝期待値なしで打った"></div>
-    <div class="field"><label>メモ</label><input type="text" data-lg="memo" value="${esc(d.memo)}" placeholder="例：AT後420Gから、天井まで"></div>
+    <div class="field"><label>メモ</label><input type="text" data-lg="memo" value="${esc(d.memo)}" placeholder="${isP ? '例：1000円18回転、ボーダー超え' : '例：AT後420Gから、天井まで'}"></div>
     <div class="prev" id="lg-prev"></div>
     <button class="btn pri" data-lgsave="1">${editId ? '直して保存' : '記録する'}</button>
     ${editId ? `<button class="btn del" data-lgdel="1">この記録を消す</button><button class="btn" data-lgcancel="1">やめる</button>` : ''}
@@ -742,6 +750,7 @@ function renderLedger() {
   h += `<div class="card"><p class="lg-title">今年（${yr}年）</p>
     <div class="lg-big ${cls(yrT)}">${yen(yrT)}</div><p class="note">${inYr.length}回</p>
     <table style="margin-top:8px">
+      ${['slot', 'pachi'].map(k => { const a = inYr.filter(e => kindOf(e) === k); return a.length ? `<tr><td>${k === 'slot' ? 'スロット' : 'パチンコ'}（${a.length}回）</td><td class="${cls(total(a))}">${yen(total(a))}</td></tr>` : ''; }).join('')}
       <tr><td>期待値プラスで打った（${plusEv.length}回）</td><td class="${cls(total(plusEv))}">${yen(total(plusEv))}</td></tr>
       <tr><td>期待値なし・マイナスで打った（${noEv.length}回）</td><td class="${cls(total(noEv))}">${yen(total(noEv))}</td></tr>
       ${withEv.length ? `<tr><td>期待値の合計（記録した${withEv.length}回）</td><td class="${cls(withEv.reduce((s, e) => s + e.ev, 0))}">${yen(withEv.reduce((s, e) => s + e.ev, 0))}</td></tr>
@@ -758,16 +767,18 @@ function renderLedger() {
   h += `<div class="card"><div class="mnav"><button data-lgmon="-1">‹</button>
       <div style="text-align:center"><b>${ym(view)}</b><div class="${cls(total(inView))}" style="font-weight:700">${yen(total(inView))}</div></div>
       <button data-lgmon="1">›</button></div>
-    ${inView.map(e => `<button class="ent" data-lgedit="${e.id}"><span>${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} ${esc(e.machine || '（機種なし）')}
+    ${inView.map(e => `<button class="ent" data-lgedit="${e.id}"><span>${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} ${kindOf(e) === 'pachi' ? '<span class="note">パチ</span> ' : ''}${esc(e.machine || '（機種なし）')}
       <small>${esc(e.store)}　投資¥${e.invest.toLocaleString()}→回収¥${e.back.toLocaleString()}${e.ev != null ? `　期待値${yen(e.ev)}` : ''}${e.memo ? '　' + esc(e.memo) : ''}</small></span>
       <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('') || '<p class="note">この月の記録はありません</p>'}
     <p class="note">記録を押すと直せます</p></div>`;
 
-  h += `<div class="card"><details><summary>上限とバックアップ</summary>
+  h += `<div class="card"><details><summary>上限・換金率・バックアップ</summary>
     <div class="grid2" style="margin-top:8px">
       <div class="field"><label>1か月の負けの上限（円）</label><input type="number" inputmode="numeric" data-lglim="monthLimit" value="${L.monthLimit}"></div>
       <div class="field"><label>1日の投資の上限（円）</label><input type="number" inputmode="numeric" data-lglim="dayLimit" value="${L.dayLimit}"></div>
     </div>
+    <div class="grid2">${PLEND.map(p => `<div class="field"><label>${p.label} 換金1玉＝円</label><input type="number" inputmode="decimal" step="0.01" data-lgprate="${p.id}" value="${L.prate[p.id]}"></div>`).join('')}</div>
+    <p class="note" style="margin-top:0">等価なら4円・1円。28玉交換なら 100÷28＝3.57 など</p>
     <button class="btn" data-lgcsv="1">CSVで書き出す（バックアップ）</button>
     <button class="btn" data-lgimport="1">CSVを読み込む</button><input type="file" id="lg-file" accept=".csv,text/csv" hidden>
     <p class="note">記録はこのスマホのブラウザの中だけに保存されます。ときどき書き出しておくと安心です。</p>
@@ -791,8 +802,8 @@ function msg(s) { const el = document.getElementById('lg-msg'); if (el) el.textC
 
 function toCSV() {
   const q = s => /[",\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : String(s);
-  const rows = [['日付', '店', '機種', '投資', '回収', '収支', '期待値', 'メモ'],
-    ...[...L.entries].reverse().map(e => [e.date, e.store, e.machine, e.invest, e.back, net(e), e.ev ?? '', e.memo])];
+  const rows = [['日付', '店', '機種', '投資', '回収', '収支', '期待値', 'メモ', '種別'],
+    ...[...L.entries].reverse().map(e => [e.date, e.store, e.machine, e.invest, e.back, net(e), e.ev ?? '', e.memo, kindOf(e) === 'pachi' ? (e.plend === 'p1' ? '1円パチンコ' : '4円パチンコ') : 'スロット'])];
   return '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
 }
 function parseCSV(t) {
@@ -811,10 +822,11 @@ const sortEntries = () => L.entries.sort((a, b) => b.date.localeCompare(a.date) 
 document.getElementById('ledger').addEventListener('input', e => {
   const t = e.target, d = t.dataset;
   if (d.lg) { draft[d.lg] = t.value; updatePrev(); }
+  else if (d.lgprate) { const n = lgNum(t.value); if (!(n > 0)) return; L.prate[d.lgprate] = n; lgSave(); updatePrev(); }
   else if (d.lglim) { const n = lgNum(t.value); if (n == null || n < 0) return; L[d.lglim] = n; lgSave(); }
 });
 document.getElementById('ledger').addEventListener('change', e => {
-  if (e.target.dataset.lglim) renderLedger();
+  if (e.target.dataset.lglim || e.target.dataset.lgprate) renderLedger();
   if (e.target.id !== 'lg-file' || !e.target.files[0]) return;
   e.target.files[0].text().then(text => {
     const rows = parseCSV(text.replace(/^\ufeff/, '')).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]));
@@ -822,7 +834,7 @@ document.getElementById('ledger').addEventListener('change', e => {
     let add = 0;
     rows.forEach((r, i) => {
       const x = { id: Date.now().toString(36) + i, date: r[0], store: r[1] || '', machine: r[2] || '', invest: lgNum(r[3]) || 0, back: lgNum(r[4]) || 0,
-        ev: lgNum(r[6]), memo: r[7] || '' };
+        ev: lgNum(r[6]), memo: r[7] || '', ...(/パチンコ/.test(r[8] || '') ? { kind: 'pachi', plend: /1円/.test(r[8]) ? 'p1' : 'p4' } : {}) };
       const k = [x.date, x.machine, x.invest, x.back].join('|');
       if (!seen.has(k)) { seen.add(k); L.entries.push(x); add++; }
     });
@@ -839,6 +851,13 @@ document.addEventListener('click', e => {
     draft.invest = Math.max(0, (lgNum(draft.invest) || 0) + Number(d.lgstep));
     document.querySelector('[data-lg="invest"]').value = draft.invest; updatePrev(); return;
   }
+  if (d.lgkind) {
+    if (draft.kind === d.lgkind) return;
+    L.kind = d.lgkind; lgSave();
+    const keep = { date: draft.date, store: draft.store, invest: draft.invest, memo: draft.memo };
+    draft = { ...newDraft(d.lgkind), ...keep }; renderLedger(); return;
+  }
+  if (d.lgplend) { if (draft.plend === d.lgplend) return; draft.plend = L.plend = d.lgplend; lgSave(); renderLedger(); return; }
   if (d.lgunit) { if (L.unit === d.lgunit) return; L.unit = d.lgunit; draft.back = ''; lgSave(); renderLedger(); return; }
   if (d.lgsave) {
     const inv = lgNum(draft.invest) || 0, back = backYen(draft);
@@ -846,18 +865,19 @@ document.addEventListener('click', e => {
     if (!inv && !back) { document.getElementById('lg-prev').textContent = '投資か回収を入れてください'; return; }
     const ev = lgNum(draft.ev);
     const x = { id: editId || Date.now().toString(36), date: draft.date, store: draft.store.trim(), machine: draft.machine.trim(),
-      invest: Math.round(inv), back, ev: ev == null ? null : Math.round(ev), memo: draft.memo.trim() };
+      invest: Math.round(inv), back, ev: ev == null ? null : Math.round(ev), memo: draft.memo.trim(),
+      ...(draft.kind === 'pachi' ? { kind: 'pachi', plend: draft.plend } : {}) };
     if (editId) L.entries = L.entries.map(y => y.id === editId ? x : y); else L.entries.push(x);
     sortEntries();
     view = x.date.slice(0, 7);
     const keep = { date: x.date, store: x.store };
-    editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } draft = { ...newDraft(), ...keep, machine: '', ev: '' };
+    editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } draft = { ...newDraft(), ...keep, ...(draft.kind === 'pachi' ? {} : { machine: '', ev: '' }) };
     lgSave(); renderLedger(); return;
   }
   if (d.lgedit) {
     const x = L.entries.find(y => y.id === d.lgedit); if (!x) return;
     if (!editId) unitBefore = L.unit; editId = x.id; confirmDel = false; L.unit = 'yen';
-    draft = { date: x.date, store: x.store, machine: x.machine, invest: x.invest, back: x.back, ev: x.ev ?? '', memo: x.memo };
+    draft = { date: x.date, store: x.store, machine: x.machine, invest: x.invest, back: x.back, ev: x.ev ?? '', memo: x.memo, kind: kindOf(x), plend: x.plend || L.plend };
     renderLedger(); window.scrollTo(0, 0); return;
   }
   if (d.lgcancel) { editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } draft = newDraft(); renderLedger(); return; }
