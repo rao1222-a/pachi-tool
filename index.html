@@ -111,6 +111,7 @@
 <!-- 追加機種のデータ（tools/convert.js で調査結果から生成） -->
 <script src="machines.js"></script>
 <script src="halls.js"></script>
+<script src="borders.js"></script>
 <script>
 // 北斗転生2 表示あべし別の天井期待値（設定1）。出典: スロッターの道具箱
 // [あべし, 等価, 5.6枚持ちメダル, 5.6枚現金, 前兆抜け後なら1]
@@ -659,6 +660,37 @@ L = { mode: 'ev', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', 
 const PLEND = [{ id: 'p4', label: '4円パチンコ', yen: 4 }, { id: 'p2', label: '2円パチンコ', yen: 2 }, { id: 'p1', label: '1円パチンコ', yen: 1 }, { id: 'p0.2', label: '0.2円パチンコ', yen: 0.2 }];
 // 後から足した貸し玉の換金率は等価で補う
 PLEND.forEach(p => { if (!(L.prate[p.id] > 0)) L.prate[p.id] = p.yen; });
+// パチンコのボーダー。表は250玉あたり（4円の1000円分）の回転数で、等価・28/30/33玉交換の値
+const bKey = s => String(s || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+function borderFor(machine, plend) {
+  const b = (window.BORDERS || {})[bKey(machine)]; if (!b) return null;
+  const p = PLEND.find(x => x.id === plend) || PLEND[0];
+  const y = (L.prate[p.id] || p.yen) * 4 / p.yen; // 4円パチンコに直した換金の1玉あたりの円
+  const pts = [['eq', 4], ['28', 100 / 28], ['30', 100 / 30], ['33', 100 / 33]].filter(([k]) => b[k]).map(([k, x]) => [x, b[k]]).sort((a, c) => a[0] - c[0]);
+  let v;
+  if (pts.length === 1) v = pts[0][1];
+  else {
+    // 換金率の間は線形補間、範囲外は端の2点で延ばす
+    let i = pts.findIndex(q => y <= q[0]); if (i <= 0) i = 1; if (i < 0 || i >= pts.length) i = pts.length - 1;
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    v = y0 + (y1 - y0) * (y - x0) / (x1 - x0);
+  }
+  return { per250: v, per1000: v * 4 / p.yen, b, p };
+}
+function borderHtml(d) {
+  if (d.kind !== 'pachi' || !d.machine) return '';
+  const r = borderFor(d.machine, d.plend);
+  if (!r) return '<p class="note" style="margin:6px 0 0">この機種のボーダーは未登録です</p>';
+  const spin = lgNum(d.spin), diff = spin == null ? null : spin - r.per1000;
+  const tbl = ['eq', '28', '30', '33'].filter(k => r.b[k]).map(k => `${k === 'eq' ? '等価' : k + '玉'} ${r.b[k]}`).join(' ／ ');
+  return `<div class="stop" style="margin:6px 0 0">
+    <b>ボーダー：</b>1000円あたり <b style="color:var(--text);font-size:17px">${r.per1000.toFixed(1)}回</b>
+    ${r.p.id !== 'p4' ? `（250玉あたり ${r.per250.toFixed(1)}回）` : ''}
+    <div class="note">換金1玉＝${L.prate[r.p.id]}円で計算 ／ 表（250玉あたり）：${tbl}</div>
+    ${diff == null ? '' : `<div style="font-weight:800;margin-top:4px;color:var(--${diff >= 1 ? 'good' : diff >= 0 ? 'warn' : 'bad'})">${diff >= 0 ? '○ ボーダー超え' : '× ボーダー以下'}（${diff >= 0 ? '+' : ''}${diff.toFixed(1)}回）${diff < 0 ? '　回らない台はやめる' : ''}</div>`}
+  </div>`;
+}
+function updateBorder() { const el = document.getElementById('lg-border'); if (el) el.innerHTML = borderHtml(draft); }
 const plendLabel = id => (PLEND.find(p => p.id === id) || PLEND[0]).label;
 const kindOf = e => e.kind || 'slot';
 // 店の設置機種（halls.js）。店名が一致する店だけ候補に出す
@@ -783,7 +815,9 @@ function renderLedger() {
       <div class="seg" style="margin-bottom:6px">${storeChoices().map(s => `<button data-lgstore="${esc(s)}" class="${d.store === s ? 'on' : ''}">${esc(s)}</button>`).join('')}</div>
       <input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}" placeholder="ほかの店は入力"></div>
     <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${isP ? '例：海物語' : ''}" value="${esc(d.machine)}">${pickRates.length ? `
-      <select data-lgpick="1" style="margin-top:6px"><option value="">${esc(hall.store)}の${isP ? rateLabel(d.plend) : 'スロット'}から選ぶ（${pickRates.reduce((s, r) => s + hall.rates[r].length, 0)}機種）</option>${pickRates.map(r => `<optgroup label="${esc(rateLabel(r))}">${hall.rates[r].map(([n, u]) => `<option value="${esc(n)}">${esc(n)}（${u}台）</option>`).join('')}</optgroup>`).join('')}</select>` : ''}</div>
+      <select data-lgpick="1" style="margin-top:6px"><option value="">${esc(hall.store)}の${isP ? rateLabel(d.plend) : 'スロット'}から選ぶ（${pickRates.reduce((s, r) => s + hall.rates[r].length, 0)}機種）</option>${pickRates.map(r => `<optgroup label="${esc(rateLabel(r))}">${hall.rates[r].map(([n, u]) => `<option value="${esc(n)}">${esc(n)}（${u}台${isP && borderFor(n, d.plend) ? '・ボーダー' + borderFor(n, d.plend).per1000.toFixed(1) : ''}）</option>`).join('')}</optgroup>`).join('')}</select>` : ''}
+      <div id="lg-border">${borderHtml(d)}</div></div>
+    ${isP ? `<div class="field"><label>回転数（1000円あたり・分かれば）</label><input type="number" inputmode="decimal" step="0.1" data-lg="spin" value="${d.spin ?? ''}" placeholder="例：18.5"></div>` : ''}
     ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...pickRates.flatMap(r => hall.rates[r].map(x => x[0])), ...(isP ? [] : Object.values(state.cfg).map(m => m.name))])}
     <div class="field"><label>投資（円）</label><input type="number" inputmode="numeric" data-lg="invest" value="${d.invest}" placeholder="0">
       <div class="step">${[-1000, 1000, 5000, 10000].map(x => `<button data-lgstep="${x}">${x > 0 ? '+' : ''}${x.toLocaleString()}</button>`).join('')}</div></div>
@@ -839,7 +873,7 @@ function renderLedger() {
       <div style="text-align:center"><b>${ym(view)}</b><div class="${cls(total(inView))}" style="font-weight:700">${yen(total(inView))}</div></div>
       <button data-lgmon="1">›</button></div>
     ${inView.map(e => `<button class="ent" data-lgedit="${e.id}"><span>${Number(e.date.slice(5, 7))}/${Number(e.date.slice(8))} ${kindOf(e) === 'pachi' ? '<span class="note">パチ</span> ' : ''}${esc(e.machine || '（機種なし）')}
-      <small>${esc(e.store)}　投資¥${e.invest.toLocaleString()}→回収¥${e.back.toLocaleString()}${e.ev != null ? `　期待値${yen(e.ev)}` : ''}${e.memo ? '　' + esc(e.memo) : ''}</small></span>
+      <small>${esc(e.store)}　投資¥${e.invest.toLocaleString()}→回収¥${e.back.toLocaleString()}${e.ev != null ? `　期待値${yen(e.ev)}` : ''}${e.spin != null ? `　${e.spin}回/千円` : ''}${e.memo ? '　' + esc(e.memo) : ''}</small></span>
       <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('') || '<p class="note">この月の記録はありません</p>'}
     <p class="note">記録を押すと直せます</p></div>`;
 
@@ -893,14 +927,14 @@ const sortEntries = () => L.entries.sort((a, b) => b.date.localeCompare(a.date) 
 
 document.getElementById('ledger').addEventListener('input', e => {
   const t = e.target, d = t.dataset;
-  if (d.lg) { draft[d.lg] = t.value; updatePrev();
+  if (d.lg) { draft[d.lg] = t.value; updatePrev(); if (d.lg === 'machine' || d.lg === 'spin') updateBorder();
     if (d.lg === 'store') document.querySelectorAll('[data-lgstore]').forEach(b => b.classList.toggle('on', b.dataset.lgstore === t.value)); }
   else if (d.lgprate) { const n = lgNum(t.value); if (!(n > 0)) return; L.prate[d.lgprate] = n; lgSave(); updatePrev(); }
   else if (d.lglim) { const n = lgNum(t.value); if (n == null || n < 0) return; L[d.lglim] = n; lgSave(); }
 });
 document.getElementById('ledger').addEventListener('change', e => {
   if (e.target.dataset.lglim || e.target.dataset.lgprate || e.target.dataset.lg === 'store') renderLedger();
-  if (e.target.dataset.lgpick && e.target.value) { draft.machine = e.target.value; document.querySelector('[data-lg="machine"]').value = e.target.value; e.target.value = ''; }
+  if (e.target.dataset.lgpick && e.target.value) { draft.machine = e.target.value; document.querySelector('[data-lg="machine"]').value = e.target.value; e.target.value = ''; updateBorder(); }
   if (e.target.id !== 'lg-file' || !e.target.files[0]) return;
   e.target.files[0].text().then(text => {
     const rows = parseCSV(text.replace(/^\ufeff/, '')).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]));
@@ -942,7 +976,7 @@ document.addEventListener('click', e => {
     const ev = lgNum(draft.ev);
     const x = { id: editId || Date.now().toString(36), date: draft.date, store: draft.store.trim(), machine: draft.machine.trim(),
       invest: Math.round(inv), back, ev: ev == null ? null : Math.round(ev), memo: draft.memo.trim(),
-      ...(draft.kind === 'pachi' ? { kind: 'pachi', plend: draft.plend } : {}) };
+      ...(draft.kind === 'pachi' ? { kind: 'pachi', plend: draft.plend, ...(lgNum(draft.spin) != null ? { spin: lgNum(draft.spin) } : {}) } : {}) };
     if (editId) L.entries = L.entries.map(y => y.id === editId ? x : y); else L.entries.push(x);
     sortEntries();
     view = x.date.slice(0, 7);
@@ -953,7 +987,7 @@ document.addEventListener('click', e => {
   if (d.lgedit) {
     const x = L.entries.find(y => y.id === d.lgedit); if (!x) return;
     if (!editId) unitBefore = L.unit; editId = x.id; confirmDel = false; L.unit = 'yen';
-    draft = { date: x.date, store: x.store, machine: x.machine, invest: x.invest, back: x.back, ev: x.ev ?? '', memo: x.memo, kind: kindOf(x), plend: x.plend || L.plend };
+    draft = { date: x.date, store: x.store, machine: x.machine, invest: x.invest, back: x.back, ev: x.ev ?? '', memo: x.memo, kind: kindOf(x), plend: x.plend || L.plend, spin: x.spin ?? '' };
     renderLedger(); window.scrollTo(0, 0); return;
   }
   if (d.lgcancel) { editId = null; if (unitBefore) { L.unit = unitBefore; unitBefore = null; } draft = newDraft(); renderLedger(); return; }
