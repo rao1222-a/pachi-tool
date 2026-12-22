@@ -663,7 +663,7 @@ PLEND.forEach(p => { if (!(L.prate[p.id] > 0)) L.prate[p.id] = p.yen; });
 // パチンコのボーダー。表は250玉あたり（4円の1000円分）の回転数で、等価・28/30/33玉交換の値
 const bKey = s => String(s || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
 function borderFor(machine, plend) {
-  const b = (window.BORDERS || {})[bKey(machine)]; if (!b) return null;
+  const b = (window.BORDERS || {})[bKey(machine)]; if (!b || !(b.eq || b['28'] || b['30'] || b['33'])) return null;
   const p = PLEND.find(x => x.id === plend) || PLEND[0];
   const y = (L.prate[p.id] || p.yen) * 4 / p.yen; // 4円パチンコに直した換金の1玉あたりの円
   const pts = [['eq', 4], ['28', 100 / 28], ['30', 100 / 30], ['33', 100 / 33]].filter(([k]) => b[k]).map(([k, x]) => [x, b[k]]).sort((a, c) => a[0] - c[0]);
@@ -679,6 +679,8 @@ function borderFor(machine, plend) {
 }
 function borderHtml(d) {
   if (d.kind !== 'pachi' || !d.machine) return '';
+  const hb = (window.BORDERS || {})[bKey(d.machine)];
+  if (hb?.hane) return `<div class="stop" style="margin:6px 0 0"><b>羽根物：</b>回転数のボーダーはありません<div class="note">等価の目安（${esc(hb.unit)}）：${Object.entries(hb.hane).map(([k, v]) => `${esc(k)} ${v}`).join(' ／ ')}</div></div>`;
   const r = borderFor(d.machine, d.plend);
   if (!r) return '<p class="note" style="margin:6px 0 0">この機種のボーダーは未登録です</p>';
   const spin = lgNum(d.spin), diff = spin == null ? null : spin - r.per1000;
@@ -687,6 +689,7 @@ function borderHtml(d) {
     <b>ボーダー：</b>1000円あたり <b style="color:var(--text);font-size:17px">${r.per1000.toFixed(1)}回</b>
     ${r.p.id !== 'p4' ? `（250玉あたり ${r.per250.toFixed(1)}回）` : ''}
     <div class="note">換金1玉＝${L.prate[r.p.id]}円で計算 ／ 表（250玉あたり）：${tbl}</div>
+    ${r.b.set ? `<div class="note">設定付き機種。上は設定1の値（250玉あたり：${Object.entries(r.b.set).map(([k, v]) => `${esc(k)} ${v}`).join(' ／ ')}）</div>` : ''}
     ${diff == null ? '' : `<div style="font-weight:800;margin-top:4px;color:var(--${diff >= 1 ? 'good' : diff >= 0 ? 'warn' : 'bad'})">${diff >= 0 ? '○ ボーダー超え' : '× ボーダー以下'}（${diff >= 0 ? '+' : ''}${diff.toFixed(1)}回）${diff < 0 ? '　回らない台はやめる' : ''}</div>`}
   </div>`;
 }
