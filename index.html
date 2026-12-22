@@ -71,7 +71,7 @@
   .modes button.on { background: var(--accent); color: #fff; }
   body.lg #tabs, body.lg #finder, body.lg #app { display: none !important; }
   body:not(.lg) #ledger { display: none; }
-  #ledger input[type=text], #ledger input[type=date] { width: 100%; background: #0d1014; color: var(--text); border: 1px solid var(--line);
+  #ledger input[type=text], #ledger input[type=date], #ledger select { width: 100%; background: #0d1014; color: var(--text); border: 1px solid var(--line);
     border-radius: 8px; padding: 10px; font-size: 16px; }
   #ledger input[type=number] { font-size: 20px; padding: 10px; }
   .lg-title { font-weight: 700; margin: 0 0 10px; font-size: 15px; }
@@ -110,6 +110,7 @@
 
 <!-- 追加機種のデータ（tools/convert.js で調査結果から生成） -->
 <script src="machines.js"></script>
+<script src="pachinko.js"></script>
 <script>
 // 北斗転生2 表示あべし別の天井期待値（設定1）。出典: スロッターの道具箱
 // [あべし, 等価, 5.6枚持ちメダル, 5.6枚現金, 前兆抜け後なら1]
@@ -657,6 +658,7 @@ L = { mode: 'ev', entries: [], monthLimit: 15000, dayLimit: 10000, unit: 'mai', 
 // パチンコの貸し玉（4円／1円）と、換金の1玉あたりの円（初期値は等価）
 const PLEND = [{ id: 'p4', label: '4円パチンコ' }, { id: 'p1', label: '1円パチンコ' }];
 const kindOf = e => e.kind || 'slot';
+const pachiList = store => { const ls = window.PACHI_LISTS || []; return ls.find(l => store && (l.store.includes(store) || store.includes(l.store.slice(0, 4)))) || ls[0]; };
 const lgSave = () => { try { localStorage.setItem(LG_KEY, JSON.stringify(L)); } catch (e) {} };
 const STORES = ['ジャンボマックス888鳥取', 'UFO叶'];
 
@@ -749,7 +751,7 @@ function renderLedger() {
   const withEv = inYr.filter(e => e.ev != null), plusEv = withEv.filter(e => e.ev >= 0), noEv = inYr.filter(e => e.ev == null || e.ev < 0);
   const d = draft || (draft = newDraft());
   const opts = (id, list) => `<datalist id="${id}">${[...new Set(list)].filter(Boolean).map(s => `<option value="${esc(s)}">`).join('')}</datalist>`;
-  const isMai = L.unit === 'mai', isP = d.kind === 'pachi', tama = isP ? '玉' : '枚';
+  const isMai = L.unit === 'mai', isP = d.kind === 'pachi', tama = isP ? '玉' : '枚', pl = isP ? pachiList(d.store) : null;
 
   let h = `<div class="card">
     <p class="lg-title">${editId ? '記録を直す' : '今日の記録'}</p>
@@ -759,8 +761,9 @@ function renderLedger() {
       <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
       <div class="field"><label>店</label><input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}"></div>
     </div>
-    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${isP ? '例：eフィーバー〇〇' : ''}" value="${esc(d.machine)}"></div>
-    ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...(isP ? [] : Object.values(state.cfg).map(m => m.name))])}
+    <div class="field"><label>機種</label><input type="text" data-lg="machine" list="lg-machines" placeholder="${isP ? '例：海物語' : ''}" value="${esc(d.machine)}">${isP && pl?.rates[d.plend] ? `
+      <select data-lgpick="1" style="margin-top:6px"><option value="">${esc(pl.store)}の${d.plend === 'p1' ? '1円' : '4円'}パチンコから選ぶ（${pl.rates[d.plend].length}機種）</option>${pl.rates[d.plend].map(([n, u]) => `<option value="${esc(n)}">${esc(n)}（${u}台）</option>`).join('')}</select>` : ''}</div>
+    ${opts('lg-stores', [...STORES, ...E.map(e => e.store)])}${opts('lg-machines', [...E.map(e => e.machine), ...(isP ? (pl?.rates[d.plend] || []).map(x => x[0]) : Object.values(state.cfg).map(m => m.name))])}
     <div class="field"><label>投資（円）</label><input type="number" inputmode="numeric" data-lg="invest" value="${d.invest}" placeholder="0">
       <div class="step">${[-1000, 1000, 5000, 10000].map(x => `<button data-lgstep="${x}">${x > 0 ? '+' : ''}${x.toLocaleString()}</button>`).join('')}</div></div>
     <div class="field"><label>回収</label>
@@ -872,6 +875,7 @@ document.getElementById('ledger').addEventListener('input', e => {
 });
 document.getElementById('ledger').addEventListener('change', e => {
   if (e.target.dataset.lglim || e.target.dataset.lgprate) renderLedger();
+  if (e.target.dataset.lgpick && e.target.value) { draft.machine = e.target.value; document.querySelector('[data-lg="machine"]').value = e.target.value; e.target.value = ''; }
   if (e.target.id !== 'lg-file' || !e.target.files[0]) return;
   e.target.files[0].text().then(text => {
     const rows = parseCSV(text.replace(/^\ufeff/, '')).filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]));
