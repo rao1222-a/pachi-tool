@@ -2,7 +2,11 @@
  "store": "グランワールドカップ秋里店",
  "source": "https://www.p-world.co.jp/tottori/w-cup.htm",
  "updated": "2026-12-21",
- "live": { "label": "今日の台データ（DMMぱちタウン）", "url": "https://p-town.dmm.com/shops/tottori/9086/jackpot" },
+ "live": {
+  "label": "今日の台データ（DMMぱちタウン）",
+  "url": "https://p-town.dmm.com/shops/tottori/9086/jackpot",
+  "how": "ぱちタウン・機種を検索して台ごとの大当り"
+ },
  "rates": {
   "p4": "4円パチンコ（100円/25玉）",
   "p1": "1円パチンコ（100円/100玉）",

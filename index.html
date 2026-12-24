@@ -104,6 +104,8 @@
   .prev { text-align: center; font-size: 16px; font-weight: 800; margin: 2px 0; font-variant-numeric: tabular-nums; }
   .ent { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; background: transparent;
     color: var(--text); border: 0; border-bottom: 1px solid var(--line); padding: 8px 2px; font-size: 14px; }
+  a.ent { text-decoration: none; }
+  .ent .go { color: var(--accent); font-size: 12px; white-space: nowrap; }
   .ent small { display: block; color: var(--sub); font-size: 12px; margin-top: 2px; }
   .ent b { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .mnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
@@ -855,7 +857,7 @@ function renderLedger() {
       <b class="${cls(net(e))}">${yen(net(e))}</b></button>`).join('');
 
   // どのタブでも上に出す：今月の収支と上限
-  let h = `<div class="subtabs">${[['rec', '記録'], ['cal', 'カレンダー'], ['stat', '成績']].map(([id, lb]) =>
+  let h = `<div class="subtabs">${[['rec', '記録'], ['cal', 'カレンダー'], ['stat', '成績'], ['data', '台データ']].map(([id, lb]) =>
     `<button data-lgtab="${id}" class="${tab === id ? 'on' : ''}">${lb}</button>`).join('')}</div>
   <div class="card sumbar has-spark">${sparkSvg(inMon, mon + '-01', t)}
     <div class="sum1"><span class="note">今月</span><b class="${cls(monT)}">${yen(monT)}</b><span class="note">${inMon.length}回 ${wins}勝${inMon.length - wins}敗</span></div>
@@ -958,6 +960,16 @@ function renderLedger() {
       <div class="grid2"><button class="btn" data-lgcsv="1">CSVで書き出す</button><button class="btn" data-lgimport="1">CSVを読み込む</button></div><input type="file" id="lg-file" accept=".csv,text/csv" hidden>
       <p class="note">記録はこのスマホのブラウザの中だけに保存されます。ときどき書き出しておくと安心です。</p>
       <p class="note" id="lg-msg"></p></details></div>`;
+  }
+
+  if (tab === 'data') {
+    // 6店の台データへのリンクを1か所に。データは各サイトで見る（自動で集めるのは規約で禁止）
+    const rows = STORES.map(st => ({ st, live: hallOf(st)?.live })).map(({ st, live }) => live
+      ? `<a class="ent" href="${esc(live.url)}" target="_blank" rel="noopener"><span>${esc(st)}<small>${esc(live.how || live.label)}</small></span><span class="go">開く ↗</span></a>`
+      : `<div class="ent"><span>${esc(st)}<small>台データのページなし</small></span></div>`).join('');
+    h += `<div class="card"><div class="ttl" style="margin-bottom:4px">各店の台データ</div>${rows}
+      <a class="ent" href="https://p-town.dmm.com/lp" target="_blank" rel="noopener"><span>ぱちタウンのアプリ<small>アプリでお気に入り登録すると、何店かまとめて見られる</small></span><span class="go">開く ↗</span></a>
+      <p class="note">はじめて開くと利用規約の画面が出ることがあります。同意はご自身で</p></div>`;
   }
 
   // 開いていた折りたたみは、並びが変わっても同じものを開いたままにする

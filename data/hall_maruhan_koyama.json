@@ -2,7 +2,11 @@
  "store": "マルハン湖山店",
  "source": "https://www.p-world.co.jp/tottori/maruhan-tottori.htm",
  "updated": "2026-12-22",
- "live": { "label": "店ページ・出玉ランキング（DMMぱちタウン）", "url": "https://p-town.dmm.com/shops/tottori/12618" },
+ "live": {
+  "label": "店ページ・出玉ランキング（DMMぱちタウン）",
+  "url": "https://p-town.dmm.com/shops/tottori/12618",
+  "how": "台データの公開なし・店ページだけ"
+ },
  "rates": {
   "p4": "4円パチンコ（P-WORLD表記は[4]のみ、貸し玉数の記載なし）",
   "p1": "1円パチンコ（P-WORLD表記は[1]のみ、貸し玉数の記載なし）",
