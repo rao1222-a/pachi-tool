@@ -73,6 +73,7 @@
   .btn.del { color: var(--bad); }
   .mini-btn { min-height: 30px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raise); color: var(--text); font-size: 12px; }
   .linkbtn { border: 0; background: transparent; color: var(--accent); font-size: 12px; padding: 6px 0; }
+  .livelink { display: block; padding: 8px 0; margin-bottom: 4px; font-size: 14px; text-decoration: none; }
 
   /* 期待値チェックの判定 */
   #verdict { position: sticky; top: 0; z-index: 1; box-shadow: 0 0 0 4px var(--bg); }
@@ -869,6 +870,7 @@ function renderLedger() {
     ${isP ? `<div class="chips">${PLEND.filter(p => !hall || hall.rates[p.id] || d.plend === p.id).map(p => `<button data-lgplend="${p.id}" class="${d.plend === p.id ? 'on' : ''}">${p.label}</button>`).join('')}</div>` : ''}
     <div class="chips">${storeChoices().map(s => `<button data-lgstore="${esc(s)}" class="${d.store === s && !otherStore ? 'on' : ''}">${esc(s)}</button>`).join('')}<button data-lgother="1" class="${otherStore ? 'on' : ''}">＋ほかの店</button></div>
     ${otherStore ? `<div class="field"><label>店名</label><input type="text" data-lg="store" list="lg-stores" value="${esc(d.store)}" placeholder="店名を入力"></div>` : ''}
+    ${hall?.live ? `<a class="linkbtn livelink" href="${esc(hall.live.url)}" target="_blank" rel="noopener">${esc(hall.live.label)} ↗</a>` : ''}
     <div class="field"><label>日付</label><input type="date" data-lg="date" value="${d.date}"></div>
     <div class="field"><label>機種</label>${pickRates.length ? `
       <select data-lgpick="1"><option value="">${esc(hall.store)}の${isP ? rateLabel(d.plend) : 'スロット'}から選ぶ（${pickRates.reduce((s, r) => s + hall.rates[r].length, 0)}機種）</option>${pickRates.map(r => `<optgroup label="${esc(rateLabel(r))}">${hall.rates[r].map(([n, u]) => `<option value="${esc(n)}"${n === d.machine ? ' selected' : ''}>${esc(n)}（${u}台${isP && borderFor(n, d.plend) ? '・ボーダー' + borderFor(n, d.plend).per1000.toFixed(1) : ''}）</option>`).join('')}</optgroup>`).join('')}</select>

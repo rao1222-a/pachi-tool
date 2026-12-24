@@ -2,6 +2,7 @@
  "store": "UFO叶",
  "source": "https://www.p-world.co.jp/tottori/ufo-kanou.htm",
  "updated": "2026-12-21",
+ "live": { "label": "今日の台データ（DMMぱちタウン・アプリで表示）", "url": "https://p-town.dmm.com/shops/tottori/12377" },
  "rates": {
   "p4": "4円パチンコ（100円/25玉）",
   "p1": "1円パチンコ（100円/100玉）",
